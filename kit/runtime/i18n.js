@@ -23,6 +23,7 @@ const PLURAL_RULES = {
     'zh-TW': () => 0,
     ko: () => 0,
     es: (n) => (n === 1 ? 0 : 1),
+    fr: (n) => (n <= 1 ? 0 : 1),
 };
 function plural(n, one, other, lang) {
     const key = one + '|' + other, lng = lang || language;

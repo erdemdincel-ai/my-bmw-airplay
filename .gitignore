@@ -4,3 +4,4 @@ preview/
 node_modules/
 native/*/build/
 .DS_Store
+__pycache__/

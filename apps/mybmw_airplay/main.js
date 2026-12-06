@@ -2,32 +2,39 @@
 /**
  * My Bmw AirPlay - the centre screen as an AirPlay receiver.
  *
- * Stage A (this version): the tile, the menu and the AirPlay waiting screen.
- * The receiver itself is a root tool (native/airplayd, stage C); the picture goes
- * through the renderer's video surface (stage B). Until those exist the app shows
- * "Receiver not installed" and the demo setting can show the other states.
+ * Stage A: the tile, the menu and the AirPlay waiting screen. The receiver itself is a root tool
+ * (native/airplayd, stage C); the picture goes through the renderer's video surface (stage B).
+ * Until those exist the app shows "Receiver not installed"; the demo setting shows the other states.
  *
  * Screens:
- *   MAIN  HMI list: Show AirPlay screen, Start / Stop receiver, status, every setting.
+ *   MAIN  HMI list: Show AirPlay screen, Start / Stop receiver, HUD test picture, status, settings.
  *   VIEW  the whole display: the waiting screen, later the iPhone's picture.
  *
- * Head-up display (setting "hudMirror", off by default): the receiver also puts the picture on
- * the HUD, only while drive_gate.js allows it (a standstill held 3 s, in P, a live speed signal).
- * The app tells the receiver twice a second (status.js hud); without that the receiver turns it off.
+ * Head-up display (setting "hudMirror", off by default): the picture also on the HUD, only while
+ * drive_gate.js allows it (a standstill held 3 s, in P, a live speed signal), as a video layer of
+ * cluster-render (hud_video.js). The HUD test picture checks that path on the car now; stage C's
+ * receiver is told twice a second whether it may use the HUD (status.js hud), and turns it off
+ * without that.
+ *
+ * Texts: written in English here, shown in French from kit/runtime/locales/fr.json (the package is
+ * built with --language fr, mgu-repo.json). Every text drawn on the canvas uses only letters of the
+ * kit's Latin atlases with accents (tests/test_french.js checks it).
  */
 const mgu = require('./kit/mgu');
+const { t } = require('./kit/i18n');
 const Gate = require('./drive_gate');
 const Status = require('./status');
+const HudVideo = require('./hud_video');
 
 const W = 1600, H = 520;
 
 const TEXT = {
     missing: 'Receiver not installed',
     stopped: 'Receiver stopped',
-    starting: 'Starting receiver...',
+    starting: 'Starting receiver',
     waiting: 'Waiting for an iPhone',
     connected: 'iPhone connected',
-    streaming: 'Showing iPhone',
+    streaming: 'Showing the iPhone',
     error: 'Receiver error',
 };
 
@@ -36,25 +43,36 @@ mgu.run({
         const { ui, settings, log } = ctx;
         const gate = Gate.watch(ctx, log);
         const driving = () => settings.get('parkedOnly') !== false && gate.moving();
+        const hud = HudVideo.create(log);
+        let hudTest = false;
+        let st = Status.read(settings.get('demo'));
+        let lastState = null;
 
-        // the HUD: wanted (setting) and allowed (standstill, P); sent every HUD_EVERY_MS, so a
-        // speed above 0.5 km/h turns it off within half a second at the latest
+        // the HUD: wanted (setting) and allowed (standstill, P), checked every HUD_EVERY_MS, so a
+        // speed above 0.5 km/h takes the picture off within half a second at the latest
         let hudOn = null;
         function hudTick() {
             const want = settings.get('hudMirror') === true;
             const on = want && gate.hudAllowed();
-            if (on !== hudOn) { log.info('hud ' + (on ? 'on' : 'off') + (want && !on ? ' (' + gate.why() + ')' : '')); hudOn = on; }
-            Status.hud(on, log);
+            if (on !== hudOn) { log.info('hud ' + (on ? 'allowed' : 'off') + (want && !on ? ' (' + gate.why() + ')' : '')); hudOn = on; }
+            if (!want) hudTest = false;
+            Status.hud(on && !hudTest, log);                 // the receiver's picture (stage C)
+            hud.update(on, hudTest ? 'test' : null);         // the test picture, from the app
         }
         hudTick();
         setInterval(hudTick, Status.HUD_EVERY_MS);
+
         function hudLine() {
             if (settings.get('hudMirror') !== true) return '';
-            if (st.hud && st.hud.state === 'unavailable') return 'Head-up display: unavailable' + (st.hud.error ? ' (' + st.hud.error + ')' : '');
-            return hudOn ? 'Head-up display: on' : 'Head-up display: held off (' + gate.why() + ')';
+            const h = hud.info();
+            if (!hudOn) return t('HUD') + ' : ' + t('held off') + ' (' + t(gate.why()) + ')';
+            if (hudTest) {
+                if (h.state === 'on') return t('HUD') + ' : ' + t('test picture') + ' ' + h.size + ', ' + h.fps + ' ' + t('frames/s');
+                return t('HUD') + ' : ' + t(h.state) + (h.error ? ' (' + t(h.error) + ')' : '');
+            }
+            if (st.hud && st.hud.state === 'unavailable') return t('HUD') + ' : ' + t('unavailable') + (st.hud.error ? ' (' + st.hud.error + ')' : '');
+            return t('HUD') + ' : ' + t('ready');
         }
-        let st = Status.read(settings.get('demo'));
-        let lastState = null;
 
         function poll() {
             st = Status.read(settings.get('demo'));
@@ -65,14 +83,15 @@ mgu.run({
 
         function menu() {
             poll();
-            const line = TEXT[st.state] || st.state;
-            ui.text('MENU_STATUS', 'Status: ' + line + (st.device ? ' - ' + st.device : '') + (st.error ? ' (' + st.error + ')' : ''));
-            ui.text('MENU_NAME', st.name ? 'On the iPhone: Control Centre > Screen Mirroring > ' + st.name : '');
+            const line = t(TEXT[st.state] || st.state);
+            ui.text('MENU_STATUS', t('Status') + ' : ' + line + (st.device ? ' - ' + st.device : '') + (st.error ? ' (' + t(st.error) + ')' : ''));
+            ui.text('MENU_NAME', st.name ? t('On the iPhone') + ' : ' + t('Screen Mirroring') + ' > ' + st.name : '');
             ui.text('MENU_HUD', hudLine());
-            ui.text('BTN_TOGGLE', running() ? 'Stop receiver' : 'Start receiver');
+            ui.text('BTN_TOGGLE', t(running() ? 'Stop receiver' : 'Start receiver'));
+            ui.text('BTN_HUD_TEST', t(hudTest ? 'Stop the HUD test picture' : 'HUD test picture'));
         }
         menu();
-        setInterval(() => { if (ui.isVisible('MAIN')) menu(); }, 2000);
+        setInterval(() => { if (ui.isVisible('MAIN')) menu(); }, 1000);
         settings.onChange(() => menu());
 
         ui.onClick('BTN_SHOW', () => ui.open('VIEW'));
@@ -82,22 +101,29 @@ mgu.run({
             Status.request(running() ? 'stop' : 'start', log);
             setTimeout(menu, 500);
         });
+        ui.onClick('BTN_HUD_TEST', () => {
+            if (settings.get('hudMirror') !== true) { log.info('hud test: the HUD setting is off'); hudTest = false; }
+            else hudTest = !hudTest;
+            log.info('hud test ' + (hudTest ? 'on' : 'off'));
+            hudTick();
+            menu();
+        });
         if (settings.get('autoStart') !== false && st.state === 'stopped') Status.request('start', log);
 
         // the waiting screen (stage B puts the iPhone's picture here, from the renderer's video surface)
-        let t0 = Date.now();
+        const t0 = Date.now();
         ctx.loop('VIEW', 10, () => {
             poll();
-            const t = ctx.theme();
-            const cv = ctx.canvas(W, H).clear(t.bg);
+            const th = ctx.theme();
+            const cv = ctx.canvas(W, H).clear(th.bg);
             const cx = W / 2, now = (Date.now() - t0) / 1000;
             if (driving()) {
-                cv.text('Parked only', cx, 250, 56, t.warn, { align: 'center', font: 'bold' });
-                cv.text('The picture comes back when the car stops', cx, 310, 28, t.dim, { align: 'center', font: 'label' });
+                cv.text('Parked only', cx, 250, 56, th.warn, { align: 'center', font: 'bold' });
+                cv.text('The picture comes back when the car stops', cx, 310, 28, th.dim, { align: 'center', font: 'label' });
                 return ui.image('VIEW_GFX', cv);
             }
             // AirPlay mark: a screen with a triangle under it, and rings pulsing while waiting
-            const col = st.state === 'error' || st.state === 'missing' ? t.warn : t.accent;
+            const col = st.state === 'error' || st.state === 'missing' ? th.warn : th.accent;
             if (st.state === 'waiting') {
                 for (let i = 0; i < 3; i++) {
                     const p = (now * 0.5 + i / 3) % 1;
@@ -107,18 +133,17 @@ mgu.run({
             }
             cv.strokeRoundRect(cx - 80, 130, 160, 105, 14, 6, col);
             cv.quad([[cx, 200], [cx + 46, 262], [cx - 46, 262], [cx, 200]], col);
-            const title = TEXT[st.state] || st.state;
-            cv.text(title, cx, 340, 52, t.text, { align: 'center', font: 'bold' });
+            cv.text(TEXT[st.state] || st.state, cx, 340, 52, th.text, { align: 'center', font: 'bold' });
             let sub = '';
-            if (st.state === 'waiting') sub = 'iPhone: Control Centre > Screen Mirroring > ' + (st.name || 'My Bmw AirPlay');
-            else if (st.state === 'streaming' || st.state === 'connected') sub = (st.device || 'iPhone') + (st.width ? '  |  ' + st.width + ' × ' + st.height : '');
-            else if (st.state === 'missing') sub = 'Install the "AirPlay receiver" tool from the Store (coming in a later version)';
+            if (st.state === 'waiting') sub = t('On the iPhone') + ' : ' + t('Screen Mirroring') + ' > ' + (st.name || 'My Bmw AirPlay');
+            else if (st.state === 'streaming' || st.state === 'connected') sub = (st.device || 'iPhone') + (st.width ? '  |  ' + st.width + ' x ' + st.height : '');
+            else if (st.state === 'missing') sub = 'The AirPlay receiver comes in a later version';
             else if (st.state === 'stopped') sub = 'Start it from the menu';
             else if (st.error) sub = st.error;
-            if (sub) cv.text(sub, cx, 395, 28, t.dim, { align: 'center', font: 'label' });
+            if (sub) cv.text(sub, cx, 395, 28, th.dim, { align: 'center', font: 'label' });
             const hl = hudLine();
-            if (hl) cv.text(hl, cx, 450, 24, hudOn ? t.accent : t.dim, { align: 'center', font: 'label' });
-            if (st.demo) cv.text('DEMO', W - 30, 40, 22, t.dim, { align: 'right', font: 'bold' });
+            if (hl) cv.text(hl, cx, 450, 24, hudOn ? th.accent : th.dim, { align: 'center', font: 'label' });
+            if (st.demo) cv.text('DEMO', W - 30, 40, 22, th.dim, { align: 'right', font: 'bold' });
             return ui.image('VIEW_GFX', cv);
         });
     },

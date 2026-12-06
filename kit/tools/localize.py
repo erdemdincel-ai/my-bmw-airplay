@@ -11,7 +11,7 @@ LOCALES = ROOT / 'kit/runtime/locales'
 def normalize_language(language):
     """Accept regional Korean and Spanish CLI tags while keeping one catalog/package identity."""
     tag = language.lower().replace('_', '-')
-    return 'ko' if tag in ('ko', 'ko-kr') else 'es' if tag in ('es', 'es-es') else language
+    return 'ko' if tag in ('ko', 'ko-kr') else 'es' if tag in ('es', 'es-es') else 'fr' if tag in ('fr', 'fr-fr') else language
 
 
 def credit(language):
@@ -46,6 +46,10 @@ def text(value, words):
 
 
 def package_version(version, language):
+    # my-bmw-airplay: French is this repository's only language, built from the Store's repo tree,
+    # whose output name carries the manifest's version: no language suffix for it
+    if language == 'fr':
+        return version
     revisions = json.loads((Path(__file__).parent / 'locale-revisions.json').read_text(encoding='utf-8'))
     return version if language == 'en' else version + '-' + language.lower().replace('-', '.') + '.' + str(revisions.get(language, 1))
 

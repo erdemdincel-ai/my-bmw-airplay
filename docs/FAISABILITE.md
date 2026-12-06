@@ -54,8 +54,13 @@ accepte des calques vidéo. Le récepteur natif y enverra la même image, rédui
 - **Limites attendues** : 5 à 15 images/s environ (le HUD partage la liaison vers le combiné, 2 à
   5,5 Mo/s, avec le combiné), image petite et peu lisible pour de la vidéo. Le HUD n'est peut-être
   pas allumé voiture à l'arrêt (contact mis sans être prêt à rouler) : à vérifier sur la voiture.
-- **À vérifier sur la voiture** : que le HUD s'allume à l'arrêt en P, et la cadence réelle.
-- Le HUD dépend de l'étape C (pas d'image sans récepteur) ; une mire de test pourra le valider dès l'étape B.
+- **Mire de test (fait, 0.3.0)** : l'app envoie elle-même une vidéo de test au HUD
+  (`hud_video.js`, client Node de cluster-render, cible `hud`, 15 images/s, taille lue dans le
+  `hello` du service), par le même chemin que prendra l'image de l'iPhone. Cela permet de vérifier
+  dès maintenant sur la voiture que le HUD affiche une vidéo à l'arrêt, et à quelle cadence.
+- **À vérifier sur la voiture** : que le HUD s'allume à l'arrêt en P, la cadence réelle, et que la
+  mire disparaît en passant en D.
+- L'image de l'iPhone sur le HUD dépend de l'étape C (pas d'image sans récepteur).
 
 ## Étapes
 

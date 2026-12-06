@@ -714,7 +714,9 @@ def build(app_id, language='en', preview_only=False):
     if language == 'ru':
         shutil.copy(os.path.join(KIT, 'localization', 'fonts', 'cyrillic-ru.json'),
                     os.path.join(src, 'javascript', 'kit', 'fonts', 'cyrillic.json'))
-    if language == 'es':
+    if language in ('es', 'fr'):
+        # my-bmw-airplay: French uses the same atlases (é É and « » are in them; the French texts drawn
+        # on the canvas keep to the letters they have, tests/test_french.js)
         # The Latin atlases with the Spanish letters added (kit/tools/bake_spanish.py); their own cacheKey
         # keeps them apart from an English app's atlases in the shared renderer.
         for name in ('label.json', 'bold.json', 'light.json', 'num.json'):
@@ -849,7 +851,7 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--language', type=normalize_language, choices=languages(), default='en',
-                        help='UI language; Korean also accepts ko-KR, ko-kr and ko_KR, Spanish es-ES and es_ES')
+                        help='UI language; Korean also accepts ko-KR, ko-kr and ko_KR, Spanish es-ES and es_ES, French fr-FR')
     parser.add_argument('--preview-only', action='store_true', help='stage an offline preview without BMW SDK or installable archives')
     parser.add_argument('apps', nargs='*')
     args = parser.parse_args()

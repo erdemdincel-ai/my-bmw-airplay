@@ -1,13 +1,18 @@
 {
   "id": "mybmw_airplay",
   "title": "My Bmw AirPlay",
-  "description": "Turns the centre screen into an AirPlay receiver: mirror an iPhone or play its video on the iDrive 7 screen, parked only",
-  "version": "0.2.0",
+  "description": "Turns the centre screen into an AirPlay receiver: mirror an iPhone or play its video on the iDrive 7 screen, and on the head-up display when stopped in P",
+  "version": "0.3.0",
   "vendor": "custom",
   "loggingId": "OAE7",
   "iconGlyph": "AP",
-  "mguHmi": ["ID7"],
-  "requires": { "idrive7-renderd": "2.1.15" },
+  "mguHmi": [
+    "ID7"
+  ],
+  "requires": {
+    "idrive7-renderd": "2.1.15",
+    "cluster-render": "0.9.1"
+  },
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "_optional": "the car's speed: without it the centre screen counts the car as parked and the head-up display never shows the picture",
@@ -25,11 +30,36 @@
       "title": "My Bmw AirPlay",
       "settings": true,
       "items": [
-        ["button", "BTN_SHOW", "Show AirPlay screen"],
-        ["button", "BTN_TOGGLE", "Start receiver"],
-        ["text", "MENU_STATUS", ""],
-        ["text", "MENU_NAME", ""],
-        ["text", "MENU_HUD", ""]
+        [
+          "button",
+          "BTN_SHOW",
+          "Show AirPlay screen"
+        ],
+        [
+          "button",
+          "BTN_TOGGLE",
+          "Start receiver"
+        ],
+        [
+          "button",
+          "BTN_HUD_TEST",
+          "HUD test picture"
+        ],
+        [
+          "text",
+          "MENU_STATUS",
+          ""
+        ],
+        [
+          "text",
+          "MENU_NAME",
+          ""
+        ],
+        [
+          "text",
+          "MENU_HUD",
+          ""
+        ]
       ]
     },
     {
@@ -37,16 +67,72 @@
       "kind": "canvas",
       "title": "AirPlay",
       "chrome": false,
-      "buttons": [["BTN_BACK_MENU", "Menu"]]
+      "buttons": [
+        [
+          "BTN_BACK_MENU",
+          "Menu"
+        ]
+      ]
     }
   ],
   "settings": [
-    {"key": "parkedOnly", "label": "Parked only (hides the picture while driving)", "type": "bool", "default": true},
-    {"key": "hudMirror", "label": "Also on the head-up display (stopped, in P)", "type": "bool", "default": false},
-    {"key": "autoStart", "label": "Start the receiver with the app", "type": "bool", "default": true},
-    {"key": "theme", "label": "Colour theme", "type": "choice", "default": "ice",
-     "options": [["ice", "Ice White"], ["m_red", "M Red"], ["amber", "Night Amber"]]},
-    {"key": "demo", "label": "Demo status", "type": "choice", "default": "off",
-     "options": [["off", "Off"], ["waiting", "Waiting"], ["connected", "iPhone connected"]]}
+    {
+      "key": "parkedOnly",
+      "label": "Parked only (hides the picture while driving)",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "hudMirror",
+      "label": "Also on the head-up display (stopped, in P)",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "autoStart",
+      "label": "Start the receiver with the app",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "theme",
+      "label": "Colour theme",
+      "type": "choice",
+      "default": "ice",
+      "options": [
+        [
+          "ice",
+          "Ice White"
+        ],
+        [
+          "m_red",
+          "M Red"
+        ],
+        [
+          "amber",
+          "Night Amber"
+        ]
+      ]
+    },
+    {
+      "key": "demo",
+      "label": "Demo status",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "waiting",
+          "Waiting"
+        ],
+        [
+          "connected",
+          "iPhone connected"
+        ]
+      ]
+    }
   ]
 }
