@@ -17,12 +17,15 @@ iPhone ──Wi-Fi (wlan_bridge)──► mDNS + AirPlay (UxPlay lib) ──H.26
 
 - **Commande par l'app** (`apps/mybmw_airplay/status.js`) : `control` = `start`, `stop` ou
   `selftest` ; il répond dans `status.json` (état, iPhone, taille, images/s, interface réseau,
-  pare-feu, HUD). Au démarrage du service il attend : c'est l'app (réglage « Démarrer le récepteur
+  pare-feu, HUD, détail de la dernière erreur, ports occupés, fichiers `/dev/shm/mgu-video-*` tels
+  que le service les voit, 14 dernières lignes du journal : l'écran Diagnostic de l'app). Au démarrage du service il attend : c'est l'app (réglage « Démarrer le récepteur
   avec l'app ») qui demande `start`.
 - **Réseau** : il s'annonce sur le Wi-Fi de la voiture, `wlan_bridge` (le point d'accès de la tête),
   sinon la première interface `wlan*`, `uap*`, `ap*`, `wl*`, `p2p*` active ; `--iface` force un
-  nom. Il redémarre si l'adresse change. Ports fixes : TCP 7000, 7001, 7100 ; UDP 5353 (mDNS),
-  6000, 6001, 7011. Il ajoute une règle `nft` (commentaire `mybmw-airplay`) en tête de
+  nom. Il redémarre si l'adresse change. Ports : TCP 7000 et 7100, UDP 6000, 6001, 7011 (et 5353
+  pour mDNS) ; si l'un est pris (la CarPlay sans fil de la tête parle aussi AirPlay), le premier jeu
+  libre parmi TCP 47000+10k / 47100+10k, UDP 46000+10k, 46001+10k, 47011+10k, et le statut nomme
+  le programme qui tient le port (`busy`). Il ajoute une règle `nft` (commentaire `mybmw-airplay`) en tête de
   `ip filter input` pour ces ports sur cette interface (le pare-feu de la tête bloque le reste),
   la vérifie toutes les 30 s et la retire à l'arrêt.
 - **AirPlay** : la bibliothèque d'UxPlay, montée comme le fait `uxplay.cpp` : recopie d'écran

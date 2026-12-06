@@ -2,6 +2,9 @@
 #include "netif.h"
 
 #include <arpa/inet.h>
+#include <dirent.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <stdio.h>
@@ -10,12 +13,12 @@
 #include <unistd.h>
 
 #include <fstream>
+#include <map>
+#include <set>
 #include <sstream>
 
 namespace apd {
 
-const unsigned short kTcpPorts[3] = {7100, 7000, 7001};
-const unsigned short kUdpPorts[3] = {6000, 6001, 7011};
 static const char *kComment = "mybmw-airplay";
 
 std::vector<NetIf> list_ifs()
@@ -138,22 +141,145 @@ static bool tagged(std::vector<std::string> *handles, std::vector<std::string> *
     return true;
 }
 
-static std::string last_if;
+static std::string last_if, last_ports;
 
-std::string firewall_ensure(const std::string &ifname)
+std::string Ports::text() const
+{
+    char b[96];
+    snprintf(b, sizeof b, "tcp %u,%u udp %u,%u,%u", tcp_main, tcp_mirror, udp[0], udp[1], udp[2]);
+    return b;
+}
+
+/* Can we bind it? TCP with SO_REUSEADDR (our own last run's TIME_WAIT is no
+ * owner), UDP without (any socket on it is one). */
+static bool port_free(bool tcp, unsigned short port)
+{
+    int fd = socket(AF_INET, tcp ? SOCK_STREAM : SOCK_DGRAM, 0);
+    if (fd < 0) return false;
+    int one = 1;
+    if (tcp) setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_port = htons(port);
+    a.sin_addr.s_addr = htonl(INADDR_ANY);
+    bool ok = bind(fd, (struct sockaddr *)&a, sizeof a) == 0 && (!tcp || listen(fd, 1) == 0);
+    close(fd);
+    return ok;
+}
+
+/* Socket inodes on a local port, from /proc/net/{tcp,tcp6,udp,udp6} (TCP:
+ * listeners only). */
+static std::set<std::string> port_inodes(bool tcp, unsigned short port)
+{
+    std::set<std::string> out;
+    for (const char *f : tcp ? std::vector<const char *>{"/proc/net/tcp", "/proc/net/tcp6"}
+                             : std::vector<const char *>{"/proc/net/udp", "/proc/net/udp6"}) {
+        std::ifstream in(f);
+        std::string line;
+        std::getline(in, line);
+        while (std::getline(in, line)) {
+            std::istringstream ls(line);
+            std::string sl, local, remote, st, q, tr, rt, uid, to, inode;
+            ls >> sl >> local >> remote >> st >> q >> tr >> rt >> uid >> to >> inode;
+            size_t c = local.rfind(':');
+            if (c == std::string::npos) continue;
+            unsigned p = (unsigned)strtoul(local.c_str() + c + 1, nullptr, 16);
+            if (p != port || (tcp && st != "0A")) continue;
+            if (!inode.empty() && inode != "0") out.insert(inode);
+        }
+    }
+    return out;
+}
+
+std::string port_users(bool tcp, unsigned short port)
+{
+    std::set<std::string> inodes = port_inodes(tcp, port);
+    if (inodes.empty()) return "";
+    std::set<std::string> who;
+    DIR *proc = opendir("/proc");
+    if (proc) {
+        while (struct dirent *e = readdir(proc)) {
+            if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+            std::string base = std::string("/proc/") + e->d_name;
+            DIR *fds = opendir((base + "/fd").c_str());
+            if (!fds) continue;
+            bool hit = false;
+            while (struct dirent *f = readdir(fds)) {
+                char target[64];
+                ssize_t n = readlink((base + "/fd/" + f->d_name).c_str(), target, sizeof target - 1);
+                if (n <= 0) continue;
+                target[n] = 0;
+                if (strncmp(target, "socket:[", 8) == 0 && inodes.count(std::string(target + 8, strlen(target + 8) - 1))) {
+                    hit = true;
+                    break;
+                }
+            }
+            closedir(fds);
+            if (hit) {
+                std::ifstream c(base + "/comm");
+                std::string name;
+                std::getline(c, name);
+                who.insert(name + "[" + e->d_name + "]");
+            }
+        }
+        closedir(proc);
+    }
+    std::string s;
+    for (const std::string &w : who) s += (s.empty() ? "" : " ") + w;
+    return s.empty() ? "?" : s;
+}
+
+std::vector<std::string> airplay_port_users()
+{
+    std::vector<std::string> out;
+    static const unsigned short tcp[] = {7000, 7001, 7100}, udp[] = {5353, 6000, 6001, 7011};
+    for (unsigned short p : tcp) {
+        std::string u = port_users(true, p);
+        if (!u.empty()) out.push_back("tcp " + std::to_string(p) + " " + u);
+    }
+    for (unsigned short p : udp) {
+        std::string u = port_users(false, p);
+        if (!u.empty()) out.push_back("udp " + std::to_string(p) + " " + u);
+    }
+    return out;
+}
+
+bool pick_ports(Ports *p, std::vector<std::string> *busy)
+{
+    *busy = airplay_port_users();
+    for (int k = -1; k < 10; k++) {
+        Ports c;
+        if (k >= 0) {
+            c.tcp_main = (unsigned short)(47000 + 10 * k);
+            c.tcp_mirror = (unsigned short)(47100 + 10 * k);
+            c.udp[0] = (unsigned short)(46000 + 10 * k);
+            c.udp[1] = (unsigned short)(46001 + 10 * k);
+            c.udp[2] = (unsigned short)(47011 + 10 * k);
+        }
+        if (port_free(true, c.tcp_main) && port_free(true, c.tcp_mirror) && port_free(false, c.udp[0]) &&
+            port_free(false, c.udp[1]) && port_free(false, c.udp[2])) {
+            *p = c;
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string firewall_ensure(const std::string &ifname, const Ports &p)
 {
     std::vector<std::string> mine, all;
     std::string err;
     if (!tagged(&mine, &all, &err)) return err.empty() ? "absent" : "error: " + err;
-    /* ours are kept while they are the first rules and for this interface */
-    if (mine.size() == 2 && all.size() >= 2 && ifname == last_if &&
+    /* ours are kept while they are the first rules, for this interface and these ports */
+    if (mine.size() == 2 && all.size() >= 2 && ifname == last_if && p.text() == last_ports &&
         all[0].find(kComment) != std::string::npos && all[1].find(kComment) != std::string::npos)
         return "kept";
     std::string out;
     for (const std::string &h : mine) run_nft({"delete", "rule", "ip", "filter", "input", "handle", h}, &out);
     char tcp[64], udp[64];
-    snprintf(tcp, sizeof tcp, "{ %u, %u, %u }", kTcpPorts[0], kTcpPorts[1], kTcpPorts[2]);
-    snprintf(udp, sizeof udp, "{ 5353, %u, %u, %u }", kUdpPorts[0], kUdpPorts[1], kUdpPorts[2]);
+    snprintf(tcp, sizeof tcp, "{ %u, %u }", p.tcp_main, p.tcp_mirror);
+    snprintf(udp, sizeof udp, "{ 5353, %u, %u, %u }", p.udp[0], p.udp[1], p.udp[2]);
     std::string q = "\"" + ifname + "\"", c = std::string("\"") + kComment + "\"";
     if (run_nft({"insert", "rule", "ip", "filter", "input", "iifname", q, "udp", "dport", udp, "accept", "comment", c},
                 &out) != 0)
@@ -162,6 +288,7 @@ std::string firewall_ensure(const std::string &ifname)
                 &out) != 0)
         return "error: " + out.substr(0, 200);
     last_if = ifname;
+    last_ports = p.text();
     return "added";
 }
 
@@ -172,6 +299,7 @@ void firewall_close()
     if (!tagged(&mine, &all, &err)) return;
     for (const std::string &h : mine) run_nft({"delete", "rule", "ip", "filter", "input", "handle", h}, &out);
     last_if.clear();
+    last_ports.clear();
 }
 
 }  // namespace apd

@@ -213,6 +213,7 @@ class RenderClient extends EventEmitter {
             this.inbuf = this.inbuf.slice(8 + len);
             if (type === X.READY && p.length >= 12) {
                 const caps = p.readUInt32LE(8);
+                this.caps = caps;            // my-bmw-airplay: 16 = video (PROTOCOL.md X_READY)
                 this.native = true;
                 this.info = { touch: !!(caps & 1), controller: !!(caps & 2), frontGate: !!(caps & 4) };
                 // the app area (where the HMI leaves room for apps, in screen px): after the embed box
@@ -234,7 +235,7 @@ class RenderClient extends EventEmitter {
             } else if (this.native && type === X.STATE && p.length >= 12) {
                 const on = !!p.readUInt32LE(4), front = !!p.readUInt32LE(8);
                 if (on !== this.onScreen) this.log.info('renderd: ' + (on ? 'on screen' : 'not on screen') + (front ? '' : ' (not in front)'));
-                this.onScreen = on;
+                this.onScreen = on; this.front = front;
                 this.emit('state', { onScreen: on, front });
             } else if (this.native && type === X.CCU && p.length >= 5) {
                 this.emit('ccu', {
@@ -259,7 +260,9 @@ class RenderClient extends EventEmitter {
                 this.stats = { fps: p.readUInt32LE(0), avgUs: p.readUInt32LE(4), maxUs: p.readUInt32LE(8) };
                 this.emit('stats', this.stats);
             } else if (type === E.ERROR) {
-                this.log.warn('renderd error: ' + p.toString());
+                this.lastError = p.toString().replace(/\0+$/, '');   // my-bmw-airplay: kept for the diagnostics screen
+                this.errors = (this.errors || 0) + 1;
+                this.log.warn('renderd error: ' + this.lastError);
             }
         }
     }

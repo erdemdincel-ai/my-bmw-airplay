@@ -38,7 +38,7 @@ Rien n'a encore été essayé dans la voiture : tout est vérifié sur PC seulem
 - **Étape B, pont vidéo** : « Mire de test sur l'écran central » (l'app écrit une vidéo I420 que
   le renderer dessine) et « Mire de test sur le HUD » (cluster-render). Vérifié avec le vrai
   renderer `mgu-render` en rejeu et avec le service cluster-render sur PC.
-- **Étape C, récepteur** (`native/airplayd`, 0.1.0) : écrit, compilé pour la tête, testé sur PC
+- **Étape C, récepteur** (`native/airplayd`, 0.1.1) : écrit, compilé pour la tête, testé sur PC
   (annonce mDNS, réponse AirPlay, image vers l'écran et le HUD, auto-test). **Expérimental** :
   le décodage GPU, le réseau de la voiture et l'échange FairPlay avec un vrai iPhone ne peuvent
   être vérifiés que dans la voiture.
@@ -73,8 +73,14 @@ Voiture prête à rouler, à l'arrêt, levier en P. Ouvrir **My Bmw AirPlay**.
 5. **iPhone** : Centre de contrôle → **Recopie de l'écran** → « My Bmw AirPlay ». L'état passe à
    « iPhone connecté » puis « Affichage de l'iPhone ».
 
-À chaque étape qui échoue, noter ce que dit le menu (lignes État, Wi-Fi, HUD) et, si possible,
-le journal (`journalctl -u mybmw-airplayd`, ou « Journal en QR » dans les réglages de l'app).
+À chaque étape qui échoue, ouvrir **Diagnostic** (menu de l'app) et photographier l'écran :
+récepteur et détail de l'erreur, Wi-Fi et ports, ports occupés par d'autres programmes,
+renderer (dialecte, vidéo oui/non, dernière erreur), fichier de la mire vu par l'app et par le
+récepteur, HUD, et les dernières lignes du journal du récepteur. Le diagnostic est aussi écrit
+dans le journal de l'app (« Journal en QR » dans les réglages).
+
+Le récepteur utilise les ports AirPlay standard (TCP 7000) s'ils sont libres, sinon un autre jeu
+(TCP 47000…) : la CarPlay sans fil de la voiture parle elle aussi AirPlay et peut tenir le 7000.
 
 Si le dépôt est privé, il faut un compte dans Store › Settings › **Accounts** (Sign in with GitHub, avec l'app GitHub mgu-store installée sur le dépôt, ou un jeton) ; public, rien à faire.
 Le renderer `idrive7-renderd` vient de la source idrive7-apps, présente par défaut dans le Store.

@@ -12,6 +12,8 @@
  *   MAIN  HMI list: Show AirPlay screen, test pictures, Start / Stop receiver, self-test, status,
  *         network, HUD, settings.
  *   VIEW  the whole display: the waiting screen, or the iPhone's picture.
+ *   DIAG  what to read out after a car test: receiver, network, renderer, video files, the
+ *         receiver's newest log lines (diag.js).
  *
  * Head-up display (setting "hudMirror", off by default): the picture also on the HUD, only while
  * drive_gate.js allows it (a standstill held 3 s, in P, a live speed signal), as a video layer of
@@ -30,6 +32,7 @@ const Status = require('./status');
 const HudVideo = require('./hud_video');
 const CenterTest = require('./center_test');
 const { setVideo } = require('./kit/record');
+const Diag = require('./diag');
 
 const VIDEO_ID = 1;
 const RECEIVER_VIDEO = '/dev/shm/mgu-video-mybmw_airplay';
@@ -123,6 +126,15 @@ mgu.run({
             Status.request(running() ? 'stop' : 'start', log);
             setTimeout(menu, 500);
         });
+        // diagnostics: refreshed every second while shown, and written to the log when opened
+        function diag(toLog) {
+            const lines = Diag.lines({ st, gpu: ctx.gpuInfo ? ctx.gpuInfo() : null, center, t, appVersion: ctx.spec && ctx.spec.version });
+            lines.forEach((l, i) => { if (i < Diag.ROWS) ui.text('DIAG_' + (i + 1), l); });
+            for (let i = lines.length; i < Diag.ROWS; i++) ui.text('DIAG_' + (i + 1), '');
+            if (toLog) lines.forEach((l) => log.info('diag: ' + l));
+        }
+        setInterval(() => { if (ui.isVisible('DIAG')) { poll(); diag(false); } }, 1000);
+        ui.onClick('BTN_DIAG', () => { poll(); diag(true); ui.open('DIAG'); });
         ui.onClick('BTN_SELFTEST', () => {
             if (st.state === 'missing') { log.warn('self-test: no receiver tool installed'); return menu(); }
             const after = settings.get('autoStart') !== false ? 'start' : 'stop';
@@ -148,7 +160,14 @@ mgu.run({
         // the waiting screen, or the iPhone's picture from the receiver's video file
         const t0 = Date.now();
         // the test picture runs only while the AirPlay screen is shown and the car is parked
-        setInterval(() => { center.run(centerTest && ui.isVisible('VIEW') && !driving()); }, 250);
+        setInterval(() => {
+            center.run(centerTest && ui.isVisible('VIEW') && !driving());
+            // for the diagnostics: the test file as the app and as the receiver (a root service) see it
+            if (center.running()) {
+                const mine = (st.shm || []).filter((x) => x.indexOf('mgu-video-mybmw_airplay-test') === 0);
+                center.snap = { app: Diag.videoFile(center.path), shm: mine.length ? mine.join(', ') : (st.state === 'missing' ? '?' : 'absent') };
+            }
+        }, 250);
         ctx.loop('VIEW', 10, () => {
             poll();
             const th = ctx.theme();

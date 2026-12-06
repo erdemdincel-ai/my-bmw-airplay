@@ -821,6 +821,15 @@ async function runInner(impl) {
          * layout setting): an app that draws only when its data changes draws again then.
          */
         onLayout(fn) { display.onLayout(fn); },
+        /** my-bmw-airplay: the GPU renderer link as it stands, for a diagnostics screen (null: software drawing). */
+        gpuInfo() {
+            const g = display.gpu;
+            if (!g) return null;
+            return { socket: g.path || '', ready: !!g.ready, native: !!g.native, caps: g.caps === undefined ? null : g.caps,
+                screen: g.screen, onScreen: g.onScreen, front: g.front === undefined ? null : g.front,
+                lastError: g.lastError || '', errors: g.errors || 0, videos: Array.from(g.sent.video.entries()),
+                fps: display.gpuStats ? display.gpuStats.fps : null };
+        },
         /** The surface to draw one frame on (record.js Recorder, reused): pass it to ui.image. */
         canvas(w, h) { return display.canvas(w, h); },
         /**

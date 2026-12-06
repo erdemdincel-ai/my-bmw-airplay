@@ -12,7 +12,11 @@ const fr = JSON.parse(fs.readFileSync(path.join(ROOT, 'kit/runtime/locales/fr.js
 const HMI_ONLY = new Set(['Show AirPlay screen', 'Start receiver', 'Stop receiver', 'HUD test picture', 'Stop the HUD test picture',
     'Parked only (hides the picture while driving)', 'Also on the head-up display (stopped, in P)', 'Start the receiver with the app',
     'Colour theme', 'Demo status', 'Centre screen test picture', 'Stop the centre screen test picture',
-    'Receiver self-test (no iPhone)', 'Stop the self-test']);
+    'Receiver self-test (no iPhone)', 'Stop the self-test',
+    // the Diagnostics screen (HMI list rows)
+    'Diagnostics', 'Receiver', 'receiver', 'Detail', 'Interfaces', 'Ports in use', 'Renderer', 'none (software drawing)',
+    'old dialect', 'not connected', 'on screen', 'in front', 'Renderer error', 'Videos named', 'Test picture file', 'app',
+    'last run', 'not run yet', 'yes', 'no', 'Receiver log', 'absent', 'not a regular file', 'no video header']);
 
 // the letters of every family and size of the atlases the French package draws with
 const letters = {};
@@ -35,7 +39,7 @@ for (const [en, text] of Object.entries(fr)) {
 
 // every text the app writes through t() or draws, and every label of app.json, has a French row
 const app = path.join(ROOT, 'apps/mybmw_airplay');
-const src = ['main.js', 'drive_gate.js', 'hud_video.js', 'status.js', 'center_test.js'].map((f) => fs.readFileSync(path.join(app, f), 'utf8')).join('\n');
+const src = ['main.js', 'drive_gate.js', 'hud_video.js', 'status.js', 'center_test.js', 'diag.js'].map((f) => fs.readFileSync(path.join(app, f), 'utf8')).join('\n');
 const used = new Set();
 for (const m of src.matchAll(/\bt\('([^']+)'\)/g)) used.add(m[1]);
 for (const m of src.matchAll(/cv\.text\('([^']+)'/g)) used.add(m[1]);

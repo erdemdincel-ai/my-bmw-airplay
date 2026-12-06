@@ -3,6 +3,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <dirent.h>
 #include <grp.h>
 #include <stdio.h>
 #include <string.h>
@@ -11,6 +12,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <sstream>
 
 namespace apd {
@@ -54,6 +56,15 @@ std::string to_json(const Status &s, int64_t ts)
     o << ",\"iface\":" << q(s.iface) << ",\"ip\":" << q(s.ip) << ",\"firewall\":" << q(s.firewall);
     o << ",\"interfaces\":[";
     for (size_t i = 0; i < s.interfaces.size(); i++) o << (i ? "," : "") << q(s.interfaces[i]);
+    o << "]";
+    if (!s.detail.empty()) o << ",\"detail\":" << q(s.detail);
+    if (!s.ports.empty()) o << ",\"ports\":" << q(s.ports);
+    o << ",\"busy\":[";
+    for (size_t i = 0; i < s.busy.size(); i++) o << (i ? "," : "") << q(s.busy[i]);
+    o << "],\"log\":[";
+    for (size_t i = 0; i < s.log.size(); i++) o << (i ? "," : "") << q(s.log[i]);
+    o << "],\"shm\":[";
+    for (size_t i = 0; i < s.shm.size(); i++) o << (i ? "," : "") << q(s.shm[i]);
     o << "],\"hud\":{\"state\":" << q(s.hud_state) << ",\"size\":" << q(s.hud_size) << ",\"fps\":" << num(s.hud_fps);
     if (!s.hud_error.empty()) o << ",\"error\":" << q(s.hud_error);
     o << "},\"version\":" << q(s.version) << ",\"ts\":" << ts << "}\n";
@@ -111,6 +122,37 @@ bool hud_wanted(const std::string &path, int64_t now, int64_t max_age)
     if (!end || *end || ts.empty()) return false;
     int64_t age = now - (int64_t)t;
     return age >= -max_age && age <= max_age;
+}
+
+std::vector<std::string> shm_videos(const std::string &dir)
+{
+    std::vector<std::string> out;
+    DIR *d = opendir(dir.c_str());
+    if (!d) return out;
+    while (struct dirent *e = readdir(d)) {
+        if (strncmp(e->d_name, "mgu-video-", 10) != 0 || strstr(e->d_name, ".tmp")) continue;
+        std::string p = dir + "/" + e->d_name;
+        struct stat st;
+        if (lstat(p.c_str(), &st) != 0) continue;
+        char line[256];
+        if (!S_ISREG(st.st_mode)) {
+            snprintf(line, sizeof line, "%s not a regular file", e->d_name);
+        } else {
+            uint32_t h[8] = {0};
+            int fd = open(p.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+            ssize_t n = fd >= 0 ? read(fd, h, sizeof h) : -1;
+            if (fd >= 0) close(fd);
+            if (n == (ssize_t)sizeof h && h[0] == 0x4656474d)
+                snprintf(line, sizeof line, "%s %ux%u seq %u uid %u", e->d_name, h[2], h[3], h[4], (unsigned)st.st_uid);
+            else
+                snprintf(line, sizeof line, "%s no video header (%lld B) uid %u", e->d_name, (long long)st.st_size,
+                         (unsigned)st.st_uid);
+        }
+        out.push_back(line);
+    }
+    closedir(d);
+    std::sort(out.begin(), out.end());
+    return out;
 }
 
 bool prepare_run_dir(const std::string &dir, const std::string &group, std::string *err)

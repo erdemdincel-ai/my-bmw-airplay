@@ -81,6 +81,7 @@ static void c_log(void *, int level, const char *msg)
 bool Receiver::start(const Options &o, std::string *err)
 {
     stop();
+    detail_.clear();
     conns_ = 0;
     missed_ = 0;
     reset_ = false;
@@ -105,7 +106,8 @@ bool Receiver::start(const Options &o, std::string *err)
     dnssd_ = dnssd_init(o.name.c_str(), (int)o.name.size(), o.hw_addr.data(), (int)o.hw_addr.size(), 0, &derr);
     if (!dnssd_ || derr) {
         *err = "mDNS failed";
-        cld::log('E', "receiver: dnssd_init error %d", derr);
+        detail_ = "dnssd_init error " + std::to_string(derr);
+        cld::log('E', "receiver: %s", detail_.c_str());
         dnssd_ = nullptr;
         return false;
     }
@@ -156,6 +158,8 @@ bool Receiver::start(const Options &o, std::string *err)
     raop_ = raop_init(&cbs);
     if (!raop_) {
         *err = "AirPlay server failed";
+        detail_ = "raop_init failed";
+        cld::log('E', "receiver: %s", detail_.c_str());
         stop();
         return false;
     }
@@ -169,6 +173,8 @@ bool Receiver::start(const Options &o, std::string *err)
         free(raop_);
         raop_ = nullptr;
         *err = "AirPlay server failed";
+        detail_ = "raop_init2 failed (key " + (o.keyfile.empty() ? std::string("in memory") : o.keyfile) + ")";
+        cld::log('E', "receiver: %s", detail_.c_str());
         stop();
         return false;
     }
@@ -177,14 +183,18 @@ bool Receiver::start(const Options &o, std::string *err)
     raop_set_plist(raop_, "refreshRate", 60);
     raop_set_plist(raop_, "maxFPS", (int)o.fps);
     raop_set_plist(raop_, "overscanned", 0);
-    unsigned short tcp[3] = {kTcpPorts[0], kTcpPorts[1], kTcpPorts[2]};
-    unsigned short udp[3] = {kUdpPorts[0], kUdpPorts[1], kUdpPorts[2]};
+    unsigned short tcp[3] = {o.ports.tcp_mirror, o.ports.tcp_main, 0};
+    unsigned short udp[3] = {o.ports.udp[0], o.ports.udp[1], o.ports.udp[2]};
     raop_set_tcp_ports(raop_, tcp);
     raop_set_udp_ports(raop_, udp);
     unsigned short port = raop_get_port(raop_);
-    if (raop_start_httpd(raop_, &port) < 0) {
-        *err = "AirPlay server failed";
-        cld::log('E', "receiver: cannot listen on port %u", port);
+    int hr = raop_start_httpd(raop_, &port);
+    if (hr < 0) {
+        std::string who = port_users(true, port);
+        *err = who.empty() ? "AirPlay server failed" : "AirPlay port in use";
+        detail_ = "listen on tcp " + std::to_string(port) + " failed (" + std::to_string(hr) + ")" +
+                  (who.empty() ? "" : ", held by " + who);
+        cld::log('E', "receiver: %s", detail_.c_str());
         stop();
         return false;
     }
@@ -194,11 +204,14 @@ bool Receiver::start(const Options &o, std::string *err)
     int e2 = dnssd_register_airplay(dnssd_, port);
     if (e1 || e2) {
         *err = "mDNS failed";
-        cld::log('E', "receiver: dnssd_register raop %d airplay %d", e1, e2);
+        std::string who = port_users(false, 5353);
+        detail_ = "dnssd_register raop " + std::to_string(e1) + " airplay " + std::to_string(e2) +
+                  (who.empty() ? "" : ", udp 5353 held by " + who);
+        cld::log('E', "receiver: %s", detail_.c_str());
         stop();
         return false;
     }
-    cld::log('I', "receiver: \"%s\" on port %u, features 0x%llx", o.name.c_str(), port,
+    cld::log('I', "receiver: \"%s\" on %s, features 0x%llx", o.name.c_str(), o.ports.text().c_str(),
              (unsigned long long)dnssd_get_airplay_features(dnssd_));
     return true;
 }

@@ -152,6 +152,8 @@ try:
     magic, ver, w, h, seq, slot, nslot, matrix = struct.unpack('<8I', head[:32])
     check(magic == 0x4656474d and ver == 1 and (w, h) == (1280, 720) and nslot == 3 and matrix == 1,
           'renderer video file header (%dx%d, %d slots)' % (w, h, nslot))
+    shm = wait_for(lambda s: any(x.startswith('mgu-video-apd-e2e 1280x720 seq') for x in s.get('shm', [])), 3).get('shm', [])
+    check(any(x.startswith('mgu-video-apd-e2e 1280x720 seq') for x in shm), '/dev/shm videos listed (%s)' % shm)
     check(seq >= 50 and os.path.getsize(VIDEO) == 64 + 3 * 1280 * 720 * 3 // 2, 'frames written (seq %d)' % seq)
 
     with open(os.path.join(RUN, 'hud'), 'w') as f:
@@ -187,6 +189,29 @@ try:
     control('start')
     s = wait_for(lambda s: s.get('state') == 'waiting', 10)
     check(s.get('state') == 'waiting', 'start again -> waiting (same ports reused)')
+    check(s.get('ports') == 'tcp 7000,7100 udp 6000,6001,7011', 'standard ports (%s)' % s.get('ports'))
+    check(any(l.startswith('state ') for l in s.get('log', [])), 'newest log lines in the status (%r)' % s.get('log', [])[-3:])
+
+    # another AirPlay stack (the head unit's CarPlay) on 7000 and 6000: the next free block
+    control('stop')
+    wait_for(lambda s: s.get('state') == 'stopped', 5)
+    squat_t = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    squat_t.bind(('', 7000))
+    squat_t.listen(1)
+    squat_u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    squat_u.bind(('', 6000))
+    control('start')
+    s = wait_for(lambda s: s.get('state') == 'waiting', 10)
+    check(s.get('state') == 'waiting', '7000 taken -> still waiting (%s %s %s)' % (s.get('state'), s.get('error'), s.get('detail')))
+    check(s.get('ports') == 'tcp 47000,47100 udp 46000,46001,47011', 'moved to the next ports (%s)' % s.get('ports'))
+    busy = ' | '.join(s.get('busy', []))
+    check('tcp 7000 python' in busy and 'udp 6000 python' in busy, 'who holds them is reported (%s)' % busy)
+    ans = mdns_query('_airplay._tcp.local')
+    check(struct.pack('>H', 47000) in ans, 'mDNS advertises port 47000')
+    r = http_get('/info', 47000)
+    check(r.startswith(b'RTSP/1.0 200'), 'GET /info on 47000 -> 200')
+    squat_t.close()
+    squat_u.close()
 finally:
     p.send_signal(signal.SIGTERM)
     try:

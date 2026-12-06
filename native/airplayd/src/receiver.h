@@ -16,6 +16,8 @@
 #include <string>
 #include <vector>
 
+#include "netif.h"
+
 struct raop_s;
 struct dnssd_s;
 
@@ -29,6 +31,7 @@ public:
         uint32_t mdns_addr = 0;        // IPv4 (network order) mDNS answers with and joins on
         std::string keyfile;           // the receiver's key (empty: a new one each start)
         unsigned width = 1920, height = 1080, fps = 30;
+        Ports ports;                   // netif.h pick_ports()
     };
     /* data: Annex-B bytes of one access unit; valid during the call. */
     std::function<void(const uint8_t *data, size_t len)> on_video;
@@ -36,7 +39,9 @@ public:
     std::function<void()> on_video_end;
 
     ~Receiver() { stop(); }
+    /* err: a short reason the app translates; detail(): what exactly failed */
     bool start(const Options &o, std::string *err);
+    std::string detail() const { return detail_; }
     void stop();
     bool running() const { return raop_ != nullptr; }
 
@@ -69,7 +74,7 @@ private:
     std::atomic<int> missed_{0};
     std::atomic<bool> reset_{false}, mirroring_{false};
     mutable std::mutex mu_;
-    std::string device_, model_;
+    std::string device_, model_, detail_;
 };
 
 }  // namespace apd

@@ -2,7 +2,7 @@
   "id": "mybmw_airplay",
   "title": "My Bmw AirPlay",
   "description": "Turns the centre screen into an AirPlay receiver: mirror an iPhone or play its video on the iDrive 7 screen, and on the head-up display when stopped in P",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "vendor": "custom",
   "loggingId": "OAE7",
   "iconGlyph": "AP",
@@ -12,7 +12,7 @@
   "requires": {
     "idrive7-renderd": "2.1.15",
     "cluster-render": "0.9.1",
-    "mybmw-airplayd": "0.1.0"
+    "mybmw-airplayd": "0.1.1"
   },
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle2": {
@@ -57,6 +57,11 @@
           "Receiver self-test (no iPhone)"
         ],
         [
+          "button",
+          "BTN_DIAG",
+          "Diagnostics"
+        ],
+        [
           "text",
           "MENU_STATUS",
           ""
@@ -74,6 +79,113 @@
         [
           "text",
           "MENU_HUD",
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "DIAG",
+      "kind": "menu",
+      "title": "Diagnostics",
+      "items": [
+        [
+          "text",
+          "DIAG_1",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_2",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_3",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_4",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_5",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_6",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_7",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_8",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_9",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_10",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_11",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_12",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_13",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_14",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_15",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_16",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_17",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_18",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_19",
+          ""
+        ],
+        [
+          "text",
+          "DIAG_20",
           ""
         ]
       ]

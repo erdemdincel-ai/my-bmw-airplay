@@ -21,6 +21,7 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <deque>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -184,6 +185,8 @@ int main(int argc, char **argv)
     std::string want = a.start ? "start" : "stop", mode = "stop", last_json;
     int64_t next_tick = 0, next_fw = 0, retry_at = 0;
     apd::NetIf cur;
+    apd::Ports cur_ports;
+    std::string last_ifs = "-";
 
     auto stop_all = [&] {
         selftest.stop();
@@ -193,8 +196,20 @@ int main(int argc, char **argv)
         mode = "stop";
     };
 
+    uint64_t log_seq = 0;
+    std::deque<std::string> log_tail;
     while (!g_quit) {
         int64_t now = apd::mono_ms();
+        {
+            std::vector<std::string> lines;
+            cld::log_lines_since(&log_seq, &lines);
+            for (std::string &l : lines) {
+                while (!l.empty() && (l.back() == '\n' || l.back() == '\r')) l.pop_back();
+                log_tail.push_back(l);
+            }
+            while (log_tail.size() > 14) log_tail.pop_front();
+            st.log.assign(log_tail.begin(), log_tail.end());
+        }
         std::string w = apd::read_word(control);
         if (w == "start" || w == "stop" || w == "selftest") want = w;
 
@@ -206,12 +221,20 @@ int main(int argc, char **argv)
         if (tick) {
             ifs = apd::list_ifs();
             st.interfaces.clear();
-            for (const apd::NetIf &n : ifs) st.interfaces.push_back(n.name + " " + n.ip + (n.up ? "" : " (down)"));
+            std::string all;
+            for (const apd::NetIf &n : ifs) {
+                st.interfaces.push_back(n.name + " " + n.ip + (n.up ? "" : " (down)"));
+                all += (all.empty() ? "" : ", ") + st.interfaces.back();
+            }
+            if (all != last_ifs) cld::log('I', "interfaces: %s", all.empty() ? "none" : all.c_str());
+            last_ifs = all;
+            st.shm = apd::shm_videos();
         }
 
         if (want != mode) {
             stop_all();
             st.error.clear();
+            st.detail.clear();
             if (want == "start" || want == "selftest") {
                 st.state = "starting";
                 retry_at = 0;
@@ -248,6 +271,12 @@ int main(int argc, char **argv)
                 retry_at = now + 3000;
             } else {
                 apd::Receiver::Options ro;
+                std::vector<std::string> busy;
+                bool ports_ok = apd::pick_ports(&ro.ports, &busy);
+                st.busy = busy;
+                if (!busy.empty() && st.ports != ro.ports.text())
+                    for (const std::string &b : busy) cld::log('W', "port in use: %s", b.c_str());
+                st.ports = ro.ports.text();
                 ro.name = a.name;
                 ro.hw_addr = apd::mac_of(n.name);
                 ro.mdns_addr = n.addr;
@@ -255,15 +284,24 @@ int main(int argc, char **argv)
                 apd::Pipeline::Options po;
                 po.video_path = a.video;
                 po.decode = a.decode;
-                if (pipe.start(po, &err) && rx.start(ro, &err)) {
+                if (!ports_ok) {
+                    err = "AirPlay port in use";
+                    st.detail = "no free block of ports";
+                    st.state = "error";
+                    st.error = err;
+                    retry_at = now + 5000;
+                } else if (pipe.start(po, &err) && rx.start(ro, &err)) {
                     mode = "start";
                     cur = n;
+                    cur_ports = ro.ports;
                     st.iface = n.name;
                     st.ip = n.ip;
                     st.error.clear();
+                    st.detail.clear();
                     next_fw = 0;
                     cld::log('I', "receiver on %s (%s)", n.name.c_str(), n.ip.c_str());
                 } else {
+                    st.detail = rx.detail();
                     rx.stop();
                     pipe.stop();
                     st.state = "error";
@@ -287,7 +325,7 @@ int main(int argc, char **argv)
                 st.state = "starting";
                 retry_at = now + 1000;
             } else if (a.firewall && now >= next_fw) {
-                std::string fw = apd::firewall_ensure(cur.name);
+                std::string fw = apd::firewall_ensure(cur.name, cur_ports);
                 if (fw != "kept") cld::log(fw.compare(0, 5, "error") ? 'I' : 'W', "firewall: %s", fw.c_str());
                 st.firewall = fw == "kept" ? st.firewall : fw;
                 next_fw = now + 30000;
@@ -338,6 +376,8 @@ int main(int argc, char **argv)
         apd::Status key = st;
         key.frames = key.dropped = key.corrupted = 0;
         key.fps = key.hud_fps = 0;
+        key.log.clear();
+        key.shm.clear();
         std::string json = apd::to_json(key, 0);
         if (json != last_json || tick) {
             apd::write_file_atomic(status_path, apd::to_json(st, apd::epoch_ms()));

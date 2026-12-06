@@ -114,3 +114,28 @@ video decoder failed	échec du décodeur vidéo
 self-test clip missing	clip d'auto-test absent
 self-test clip unreadable	clip d'auto-test illisible
 no HUD on this car	pas de HUD sur cette voiture
+Diagnostics	Diagnostic
+Receiver	Récepteur
+receiver	récepteur
+Detail	Détail
+Interfaces	Interfaces
+Ports in use	Ports occupés
+Renderer	Renderer
+none (software drawing)	aucun (dessin logiciel)
+old dialect	ancien dialecte
+not connected	non connecté
+on screen	à l'écran
+in front	au premier plan
+Renderer error	Erreur du renderer
+Videos named	Vidéos déclarées
+Test picture file	Fichier de la mire
+app	app
+last run	dernier essai
+not run yet	pas encore lancée
+yes	oui
+no	non
+Receiver log	Journal du récepteur
+AirPlay port in use	port AirPlay occupé
+absent	absent
+not a regular file	pas un fichier normal
+no video header	pas d'en-tête vidéo

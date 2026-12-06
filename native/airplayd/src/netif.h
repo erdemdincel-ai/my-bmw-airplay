@@ -29,17 +29,32 @@ NetIf pick_if(const std::vector<NetIf> &ifs, const std::string &want);
  * administered) when it has none. */
 std::vector<char> mac_of(const std::string &ifname);
 
-/* The ports the receiver listens on (fixed, so the firewall rule can name
- * them): TCP 7000 (AirPlay), 7001, 7100 (mirroring data); UDP 5353 (mDNS),
- * 6000 (timing), 6001 (control), 7011 (audio). */
-extern const unsigned short kTcpPorts[3];   // {7100, 7000, 7001}: raop_set_tcp_ports' order
-extern const unsigned short kUdpPorts[3];   // {6000, 6001, 7011}: raop_set_udp_ports' order
+/* The ports the receiver listens on, fixed so the firewall rule can name
+ * them: TCP main (AirPlay, advertised over mDNS) and mirror (the stream);
+ * UDP timing, control and audio; UDP 5353 for mDNS. The standard block is
+ * TCP 7000/7100, UDP 6000/6001/7011; the head unit's own AirPlay stack
+ * (wireless CarPlay) may hold some of them, so pick_ports() takes the first
+ * block whose ports are all free: the standard one, then 47000+10k... */
+struct Ports {
+    unsigned short tcp_main = 7000, tcp_mirror = 7100;
+    unsigned short udp[3] = {6000, 6001, 7011};
+    std::string text() const;   // "tcp 7000,7100 udp 6000,6001,7011"
+};
+/* busy: what holds the standard ports ("tcp 7000 carplay[812]"), for the log
+ * and the app's diagnostics. False: no free block. */
+bool pick_ports(Ports *p, std::vector<std::string> *busy);
+/* Who listens on a port: "name[pid]" for each process, from /proc. */
+std::string port_users(bool tcp, unsigned short port);
+/* Every TCP listener and UDP socket of the head unit on the ports AirPlay
+ * and mDNS use (5353, 7000, 7001, 7100, 6000, 6001, 7011), with their
+ * processes: what the app shows when the receiver cannot start. */
+std::vector<std::string> airplay_port_users();
 
 /* Keeps one rule tagged "mybmw-airplay" in nft's ip filter input that
- * accepts those ports on ifname (the unit's firewall drops the rest).
+ * accepts ports p (and UDP 5353) on ifname (the unit's firewall drops the rest).
  * Returns "added", "kept", "absent" (no such table/chain or no nft: nothing
  * to do) or "error: ...". */
-std::string firewall_ensure(const std::string &ifname);
+std::string firewall_ensure(const std::string &ifname, const Ports &p);
 void firewall_close();
 
 }  // namespace apd
