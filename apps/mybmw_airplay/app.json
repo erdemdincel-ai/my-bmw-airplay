@@ -1,0 +1,46 @@
+{
+  "id": "mybmw_airplay",
+  "title": "My Bmw AirPlay",
+  "description": "Turns the centre screen into an AirPlay receiver: mirror an iPhone or play its video on the iDrive 7 screen, parked only",
+  "version": "0.1.0",
+  "vendor": "custom",
+  "loggingId": "OAE7",
+  "iconGlyph": "AP",
+  "mguHmi": ["ID7"],
+  "requires": { "idrive7-renderd": "2.1.15" },
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "the car's speed: without it the app cannot tell parked from driving and treats the car as parked",
+      "statusCarSpeed2": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "My Bmw AirPlay",
+      "settings": true,
+      "items": [
+        ["button", "BTN_SHOW", "Show AirPlay screen"],
+        ["button", "BTN_TOGGLE", "Start receiver"],
+        ["text", "MENU_STATUS", ""],
+        ["text", "MENU_NAME", ""]
+      ]
+    },
+    {
+      "name": "VIEW",
+      "kind": "canvas",
+      "title": "AirPlay",
+      "chrome": false,
+      "buttons": [["BTN_BACK_MENU", "Menu"]]
+    }
+  ],
+  "settings": [
+    {"key": "parkedOnly", "label": "Parked only (hides the picture while driving)", "type": "bool", "default": true},
+    {"key": "autoStart", "label": "Start the receiver with the app", "type": "bool", "default": true},
+    {"key": "theme", "label": "Colour theme", "type": "choice", "default": "ice",
+     "options": [["ice", "Ice White"], ["m_red", "M Red"], ["amber", "Night Amber"]]},
+    {"key": "demo", "label": "Demo status", "type": "choice", "default": "off",
+     "options": [["off", "Off"], ["waiting", "Waiting"], ["connected", "iPhone connected"]]}
+  ]
+}
