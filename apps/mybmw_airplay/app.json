@@ -2,7 +2,7 @@
   "id": "mybmw_airplay",
   "title": "My Bmw AirPlay",
   "description": "Turns the centre screen into an AirPlay receiver: mirror an iPhone or play its video on the iDrive 7 screen, parked only",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "vendor": "custom",
   "loggingId": "OAE7",
   "iconGlyph": "AP",
@@ -10,8 +10,12 @@
   "requires": { "idrive7-renderd": "2.1.15" },
   "signals": {
     "de.bmw.infotainment.vehicle.Vehicle2": {
-      "_optional": "the car's speed: without it the app cannot tell parked from driving and treats the car as parked",
+      "_optional": "the car's speed: without it the centre screen counts the car as parked and the head-up display never shows the picture",
       "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "the selector position (P): without it the head-up display is judged on the speed alone",
+      "DataPowerTrain2": "s"
     }
   },
   "screens": [
@@ -24,7 +28,8 @@
         ["button", "BTN_SHOW", "Show AirPlay screen"],
         ["button", "BTN_TOGGLE", "Start receiver"],
         ["text", "MENU_STATUS", ""],
-        ["text", "MENU_NAME", ""]
+        ["text", "MENU_NAME", ""],
+        ["text", "MENU_HUD", ""]
       ]
     },
     {
@@ -37,6 +42,7 @@
   ],
   "settings": [
     {"key": "parkedOnly", "label": "Parked only (hides the picture while driving)", "type": "bool", "default": true},
+    {"key": "hudMirror", "label": "Also on the head-up display (stopped, in P)", "type": "bool", "default": false},
     {"key": "autoStart", "label": "Start the receiver with the app", "type": "bool", "default": true},
     {"key": "theme", "label": "Colour theme", "type": "choice", "default": "ice",
      "options": [["ice", "Ice White"], ["m_red", "M Red"], ["amber", "Night Amber"]]},

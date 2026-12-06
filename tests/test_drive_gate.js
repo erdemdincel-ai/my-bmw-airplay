@@ -1,0 +1,22 @@
+'use strict';
+// node tests/test_drive_gate.js - the head-up display gate: standstill held 3 s, in P, live speed.
+const assert = require('assert');
+const Gate = require(require('path').join(__dirname, '..', 'apps', 'mybmw_airplay', 'drive_gate.js'));
+let h = {}; let t = 1000; Date.now = () => t;
+const ctx = { signals: { watch: (iface, i, handlers) => { Object.assign(h, handlers); return Promise.resolve({}); } } };
+const g = Gate.watch(ctx, null);
+const sp = (k) => h.statusCarSpeed2({ speedVehicleCentreOfGravity: k / 0.015625 });
+const gear = (x) => h.DataPowerTrain2({ statusGearSelectionDrive: x });
+assert.strictEqual(g.hudAllowed(), false); assert.strictEqual(g.why(), 'no speed signal');
+sp(0); assert.strictEqual(g.why(), 'waiting for a standstill');
+t += 3000; sp(0); assert.strictEqual(g.hudAllowed(), true, 'manual: speed alone');
+gear('D'); assert.strictEqual(g.why(), 'selector not in P');
+gear('P'); t += 100; sp(0); assert.strictEqual(g.hudAllowed(), false, 'hold restarts after leaving P');
+t += 3000; sp(0); assert.strictEqual(g.hudAllowed(), true);
+sp(1); assert.strictEqual(g.why(), 'car moving');
+sp(0); t += 2999; sp(0); assert.strictEqual(g.hudAllowed(), false);
+t += 1; sp(0); assert.strictEqual(g.hudAllowed(), true);
+t += 5001; assert.strictEqual(g.why(), 'speed signal quiet');
+gear(3); sp(0); t+=3000; sp(0); assert.strictEqual(g.hudAllowed(), true, 'numeric P');
+gear('INITIALISIERUNG'); assert.strictEqual(g.hudAllowed(), false, 'init is not P');
+console.log('drive_gate ok');

@@ -40,9 +40,27 @@ Ce qui a été vérifié dans les dépôts de référence, et ce qui reste à pr
    (à mesurer, SSE2 si besoin). Le son AirPlay (AAC/ALAC) est hors périmètre au début.
 5. **Sécurité et conduite.** Image masquée en roulant (réglage « Parked only » par défaut).
 
+## Affichage tête haute (HUD)
+
+Faisable sur le papier, d'après idrive-apps `native/cluster-render` : ce renderer dessine sur le
+combiné **et** sur le HUD, avec une cible `hud` (800×480, ou 480×240 sur le HUD de la Série F) qui
+accepte des calques vidéo. Le récepteur natif y enverra la même image, réduite.
+
+- **Sécurité** : réglage « Also on the head-up display », désactivé par défaut. L'app ne l'autorise
+  qu'à l'arrêt complet (vitesse < 0,5 km/h tenue 3 s, levier en P, signal de vitesse vivant)
+  (`drive_gate.js`, testé par `tests/test_drive_gate.js`) et le répète au récepteur toutes les 0,5 s ;
+  le récepteur coupe le HUD dès que ce signal manque depuis 1,5 s. Au moindre mouvement, coupure en
+  0,5 s au plus.
+- **Limites attendues** : 5 à 15 images/s environ (le HUD partage la liaison vers le combiné, 2 à
+  5,5 Mo/s, avec le combiné), image petite et peu lisible pour de la vidéo. Le HUD n'est peut-être
+  pas allumé voiture à l'arrêt (contact mis sans être prêt à rouler) : à vérifier sur la voiture.
+- **À vérifier sur la voiture** : que le HUD s'allume à l'arrêt en P, et la cadence réelle.
+- Le HUD dépend de l'étape C (pas d'image sans récepteur) ; une mire de test pourra le valider dès l'étape B.
+
 ## Étapes
 
 - **A — Squelette** : fait côté code, à tester sur la voiture (tuile, menu, écran d'attente).
 - **B — Pont vidéo** : un petit outil natif qui écrit une mire I420 dans `/dev/shm`, puis une
-  vidéo H.264 de test décodée par VAAPI ; l'app l'affiche via `mgu_render_client.js`.
+  vidéo H.264 de test décodée par VAAPI ; l'app l'affiche via `mgu_render_client.js`. La même mire
+  sur la cible `hud` de cluster-render, à l'arrêt.
 - **C — Récepteur** : d'abord un test réseau (point 1), puis le portage d'UxPlay.

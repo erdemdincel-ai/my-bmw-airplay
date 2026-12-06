@@ -10,9 +10,13 @@
  * Screens:
  *   MAIN  HMI list: Show AirPlay screen, Start / Stop receiver, status, every setting.
  *   VIEW  the whole display: the waiting screen, later the iPhone's picture.
+ *
+ * Head-up display (setting "hudMirror", off by default): the receiver also puts the picture on
+ * the HUD, only while drive_gate.js allows it (a standstill held 3 s, in P, a live speed signal).
+ * The app tells the receiver twice a second (status.js hud); without that the receiver turns it off.
  */
 const mgu = require('./kit/mgu');
-const Parked = require('./kit/parked');
+const Gate = require('./drive_gate');
 const Status = require('./status');
 
 const W = 1600, H = 520;
@@ -30,8 +34,25 @@ const TEXT = {
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        const parked = Parked.watch(ctx, log);
-        const driving = () => settings.get('parkedOnly') !== false && parked.moving();
+        const gate = Gate.watch(ctx, log);
+        const driving = () => settings.get('parkedOnly') !== false && gate.moving();
+
+        // the HUD: wanted (setting) and allowed (standstill, P); sent every HUD_EVERY_MS, so a
+        // speed above 0.5 km/h turns it off within half a second at the latest
+        let hudOn = null;
+        function hudTick() {
+            const want = settings.get('hudMirror') === true;
+            const on = want && gate.hudAllowed();
+            if (on !== hudOn) { log.info('hud ' + (on ? 'on' : 'off') + (want && !on ? ' (' + gate.why() + ')' : '')); hudOn = on; }
+            Status.hud(on, log);
+        }
+        hudTick();
+        setInterval(hudTick, Status.HUD_EVERY_MS);
+        function hudLine() {
+            if (settings.get('hudMirror') !== true) return '';
+            if (st.hud && st.hud.state === 'unavailable') return 'Head-up display: unavailable' + (st.hud.error ? ' (' + st.hud.error + ')' : '');
+            return hudOn ? 'Head-up display: on' : 'Head-up display: held off (' + gate.why() + ')';
+        }
         let st = Status.read(settings.get('demo'));
         let lastState = null;
 
@@ -47,6 +68,7 @@ mgu.run({
             const line = TEXT[st.state] || st.state;
             ui.text('MENU_STATUS', 'Status: ' + line + (st.device ? ' - ' + st.device : '') + (st.error ? ' (' + st.error + ')' : ''));
             ui.text('MENU_NAME', st.name ? 'On the iPhone: Control Centre > Screen Mirroring > ' + st.name : '');
+            ui.text('MENU_HUD', hudLine());
             ui.text('BTN_TOGGLE', running() ? 'Stop receiver' : 'Start receiver');
         }
         menu();
@@ -94,6 +116,8 @@ mgu.run({
             else if (st.state === 'stopped') sub = 'Start it from the menu';
             else if (st.error) sub = st.error;
             if (sub) cv.text(sub, cx, 395, 28, t.dim, { align: 'center', font: 'label' });
+            const hl = hudLine();
+            if (hl) cv.text(hl, cx, 450, 24, hudOn ? t.accent : t.dim, { align: 'center', font: 'label' });
             if (st.demo) cv.text('DEMO', W - 30, 40, 22, t.dim, { align: 'right', font: 'bold' });
             return ui.image('VIEW_GFX', cv);
         });

@@ -4,7 +4,8 @@ Application pour le **mgu-store** d'une BMW iDrive 7 (MGU) : l'écran central de
 **récepteur AirPlay** (recopie de l'écran d'un iPhone, puis vidéo).
 
 > Projet personnel non officiel, sans lien avec BMW AG. L'image de l'iPhone ne s'affiche
-> qu'à l'arrêt (réglage « Parked only », activé par défaut).
+> qu'à l'arrêt (réglage « Parked only », activé par défaut). Option : aussi sur l'affichage tête
+> haute, désactivée par défaut, uniquement à l'arrêt complet en P (voir `docs/FAISABILITE.md`).
 
 ## Contenu du dépôt
 
@@ -13,6 +14,7 @@ Application pour le **mgu-store** d'une BMW iDrive 7 (MGU) : l'écran central de
 | `mgu-repo.json` | La source pour le Store (disposition « repo tree ») : le Store lit ce fichier et construit chaque app de `apps/` sur la voiture. |
 | `apps/mybmw_airplay/` | L'application : `app.json` (tuile, écrans, réglages), `main.js`, `status.js`, `icon.png`. |
 | `kit/` | Le kit d'apps d'idrive7-apps (MIT) : construction et moteur d'affichage. Aucun SDK BMW. |
+| `tests/` | `node tests/test_drive_gate.js` : la condition d'arrêt du HUD. |
 | `native/airplayd/` | Le futur outil natif root (récepteur AirPlay), étape C. Rien d'installable pour l'instant. |
 | `docs/FAISABILITE.md` | Points durs (FairPlay, réseau, décodage) et plan des étapes. |
 
