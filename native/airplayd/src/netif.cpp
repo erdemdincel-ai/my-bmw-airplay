@@ -12,7 +12,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
+#include <ctype.h>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
@@ -58,6 +61,55 @@ NetIf pick_if(const std::vector<NetIf> &ifs, const std::string &want)
         for (const NetIf &n : ifs)
             if (n.up && n.name.compare(0, strlen(pre), pre) == 0) return n;
     return NetIf();
+}
+
+std::vector<std::string> split_list(const std::string &s)
+{
+    std::vector<std::string> v;
+    size_t i = 0;
+    while (i <= s.size()) {
+        size_t j = s.find(',', i);
+        if (j == std::string::npos) j = s.size();
+        if (j > i) v.push_back(s.substr(i, j - i));
+        i = j + 1;
+    }
+    return v;
+}
+
+static bool wireless_name(const std::string &n)
+{
+    static const char *prefixes[] = {"wlan", "uap", "ap", "wl", "p2p"};
+    for (const char *pre : prefixes)
+        if (n.compare(0, strlen(pre), pre) == 0) return true;
+    return false;
+}
+
+NetIf pick_ifs(const std::vector<NetIf> &ifs, const std::string &want)
+{
+    std::vector<NetIf> got;
+    auto add = [&](const NetIf &n) {
+        if (n.name.empty() || !n.addr) return;
+        for (const NetIf &g : got)
+            if (g.name == n.name || g.addr == n.addr) return;
+        got.push_back(n);
+    };
+    if (!want.empty()) {
+        for (const std::string &w : split_list(want)) add(pick_if(ifs, w));
+    } else {
+        add(pick_if(ifs, ""));
+        for (const NetIf &n : ifs)
+            if (n.up && wireless_name(n.name)) add(n);
+    }
+    NetIf r;
+    for (const NetIf &g : got) {
+        if (r.name.empty()) {
+            r = g;
+            continue;
+        }
+        r.name += "," + g.name;
+        r.ip += "," + g.ip;
+    }
+    return r;
 }
 
 std::vector<char> mac_of(const std::string &ifname)
@@ -268,6 +320,7 @@ bool pick_ports(Ports *p, std::vector<std::string> *busy)
 
 std::string firewall_ensure(const std::string &ifname, const Ports &p)
 {
+    std::vector<std::string> names = split_list(ifname);
     std::vector<std::string> mine, all;
     std::string err;
     if (!tagged(&mine, &all, &err)) return err.empty() ? "absent" : "error: " + err;
@@ -280,7 +333,10 @@ std::string firewall_ensure(const std::string &ifname, const Ports &p)
     char tcp[64], udp[64];
     snprintf(tcp, sizeof tcp, "{ %u, %u }", p.tcp_main, p.tcp_mirror);
     snprintf(udp, sizeof udp, "{ 5353, %u, %u, %u }", p.udp[0], p.udp[1], p.udp[2]);
-    std::string q = "\"" + ifname + "\"", c = std::string("\"") + kComment + "\"";
+    std::string q;
+    for (const std::string &n : names) q += (q.empty() ? "\"" : ", \"") + n + "\"";
+    if (names.size() > 1) q = "{ " + q + " }";
+    std::string c = std::string("\"") + kComment + "\"";
     if (run_nft({"insert", "rule", "ip", "filter", "input", "iifname", q, "udp", "dport", udp, "accept", "comment", c},
                 &out) != 0)
         return "error: " + out.substr(0, 200);
@@ -300,6 +356,99 @@ void firewall_close()
     for (const std::string &h : mine) run_nft({"delete", "rule", "ip", "filter", "input", "handle", h}, &out);
     last_if.clear();
     last_ports.clear();
+}
+
+static std::string conf_ap(const std::string &path)
+{
+    std::ifstream f(path);
+    if (!f) return "";
+    std::string line, iface, bridge, ssid, pass, psk, hidden, driver;
+    while (std::getline(f, line)) {
+        size_t eq = line.find('=');
+        if (line.empty() || line[0] == '#' || eq == std::string::npos) continue;
+        std::string k = line.substr(0, eq), v = line.substr(eq + 1);
+        if (k == "interface") iface = v;
+        else if (k == "bridge") bridge = v;
+        else if (k == "ssid" || k == "ssid2") ssid = v;
+        else if (k == "wpa_passphrase") pass = v;
+        else if (k == "wpa_psk" || k == "wpa_psk_file") psk = k;
+        else if (k == "ignore_broadcast_ssid" && v != "0") hidden = " (hidden)";
+    }
+    if (ssid.empty() && iface.empty()) return "";
+    std::string r = (bridge.empty() ? iface : bridge) + " ssid " + (ssid.empty() ? "?" : ssid);
+    if (!pass.empty()) r += " pass " + pass;
+    else if (!psk.empty()) r += " pass ? (" + psk + ")";
+    return r + hidden;
+}
+
+std::vector<std::string> hotspot_info(const std::string &proc)
+{
+    std::vector<std::string> out;
+    std::vector<std::string> seen;
+    DIR *d = opendir(proc.c_str());
+    bool any = false;
+    if (d) {
+        struct dirent *e;
+        while ((e = readdir(d))) {
+            if (!isdigit((unsigned char)e->d_name[0])) continue;
+            std::string base = proc + "/" + e->d_name;
+            std::ifstream c(base + "/comm");
+            std::string comm;
+            if (!c || !std::getline(c, comm) || comm != "hostapd") continue;
+            any = true;
+            std::ifstream cl(base + "/cmdline");
+            std::string all((std::istreambuf_iterator<char>(cl)), std::istreambuf_iterator<char>());
+            std::vector<std::string> args;
+            size_t i = 0;
+            while (i < all.size()) {
+                size_t j = all.find('\0', i);
+                if (j == std::string::npos) j = all.size();
+                args.push_back(all.substr(i, j - i));
+                i = j + 1;
+            }
+            bool found = false;
+            for (size_t k = 1; k < args.size(); k++) {
+                const std::string &a = args[k];
+                if (a.empty() || a[0] == '-') continue;
+                if (std::find(seen.begin(), seen.end(), a) != seen.end()) {
+                    found = true;
+                    continue;
+                }
+                std::string r = conf_ap(a);
+                if (r.empty() && a[0] != '/') r = conf_ap(base + "/cwd/" + a);
+                if (!r.empty()) {
+                    seen.push_back(a);
+                    out.push_back(r);
+                    found = true;
+                }
+            }
+            if (!found) {
+                std::string cmd;
+                for (const std::string &a : args) cmd += (cmd.empty() ? "" : " ") + a;
+                out.push_back("hostapd[" + std::string(e->d_name) + "] " + cmd.substr(0, 60) + ": config not readable");
+            }
+        }
+        closedir(d);
+    }
+    if (!any) out.push_back("no hostapd running");
+    return out;
+}
+
+std::vector<std::string> net_clients(const std::string &ifnames, const std::string &arp)
+{
+    std::vector<std::string> out, names = split_list(ifnames);
+    std::ifstream f(arp);
+    std::string line;
+    std::getline(f, line);   // header
+    while (std::getline(f, line)) {
+        char ip[64], hw[64], mask[64], dev[64];
+        unsigned type, flags;
+        if (sscanf(line.c_str(), "%63s 0x%x 0x%x %63s %63s %63s", ip, &type, &flags, hw, mask, dev) != 6) continue;
+        if (!(flags & 0x2)) continue;   // incomplete: nobody answered
+        if (std::find(names.begin(), names.end(), dev) == names.end()) continue;
+        out.push_back(std::string(dev) + " " + ip);
+    }
+    return out;
 }
 
 }  // namespace apd

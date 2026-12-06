@@ -17,7 +17,7 @@ DOCKER  ?= docker
 VERSION := $(shell cat VERSION)
 JOBS    ?= $(shell nproc 2>/dev/null || echo 4)
 
-.PHONY: image target test clean in-docker-target in-docker-test
+.PHONY: image target test test-multi clean in-docker-target in-docker-test
 
 image:
 	sh deps/fetch.sh
@@ -31,6 +31,13 @@ target:
 
 test:
 	$(RUN) sh -c 'make -j$(JOBS) in-docker-test VERSION=$(VERSION) && sh test/run_tests.sh'
+# the receiver on two networks at once (a container with a second network)
+test-multi:
+	$(RUN) make -j$(JOBS) in-docker-test VERSION=$(VERSION)
+	$(DOCKER) network create apd-net2 >/dev/null 2>&1 || true
+	$(DOCKER) create --name apd-multi -v $(CURDIR):/src -w /src $(IMAGE) python3 -I test/e2e_multi.py build/test/airplayd >/dev/null
+	$(DOCKER) network connect apd-net2 apd-multi
+	$(DOCKER) start -a apd-multi; rc=$$?; $(DOCKER) container rm apd-multi >/dev/null; exit $$rc
 
 clean:
 	rm -rf build
@@ -105,7 +112,7 @@ TB = $(B)/test
 $(TB)/airplayd: $(filter-out $(B)/obj/$(WOC)/src/decoder_msdk.o,$(APP_OBJ)) $(B)/obj/$(WOC)/src/decoder_msdk.o $(B)/obj/test/fake_msdk.o $(UX_OBJ)
 	@mkdir -p $(@D)
 	g++ $(CXXFLAGS) -o $@ $^ $(DEP_LIBS) -pthread -ldl -lm
-$(TB)/unit_test: $(B)/obj/test/unit_test.o $(B)/obj/src/atlas_ops.o $(B)/obj/src/video_out.o $(B)/obj/src/status.o \
+$(TB)/unit_test: $(B)/obj/test/unit_test.o $(B)/obj/src/atlas_ops.o $(B)/obj/src/video_out.o $(B)/obj/src/status.o $(B)/obj/src/netif.o \
                  $(B)/obj/src/hud_feed.o $(B)/obj/src/pipeline.o $(B)/obj/$(WOC)/src/decoder_msdk.o \
                  $(B)/obj/$(WOC)/src/nal_reader.o $(B)/obj/test/fake_msdk.o $(B)/obj/$(CR)/client/client.o \
                  $(B)/obj/$(CR)/client/protocol.o $(B)/obj/$(CR)/src/log.o $(B)/obj/$(CR)/kit/yuv_atlas.o

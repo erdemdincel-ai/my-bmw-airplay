@@ -13,6 +13,7 @@ extern "C" {
 #include "logger.h"
 #include "raop.h"
 #include "stream.h"
+void mdnsd_stats(char *buf, size_t len);
 }
 
 namespace apd {
@@ -94,7 +95,9 @@ bool Receiver::start(const Options &o, std::string *err)
 
     /* the interface mDNS answers on: lib/mdnsd reads MDNSD_IPV4 (our patch,
      * third_party/uxplay/PATCHES.md) in place of the default route's */
-    if (o.mdns_addr) {
+    if (!o.mdns_ips.empty()) {
+        setenv("MDNSD_IPV4", o.mdns_ips.c_str(), 1);
+    } else if (o.mdns_addr) {
         char ip[INET_ADDRSTRLEN];
         inet_ntop(AF_INET, &o.mdns_addr, ip, sizeof ip);
         setenv("MDNSD_IPV4", ip, 1);
@@ -299,4 +302,13 @@ std::string Receiver::model() const
     return model_;
 }
 
+}  // namespace apd
+
+namespace apd {
+std::string Receiver::mdns_stats()
+{
+    char b[512];
+    mdnsd_stats(b, sizeof b);
+    return b;
+}
 }  // namespace apd

@@ -21,7 +21,10 @@ struct Status {
     std::string detail, ports;             // what exactly failed; the ports in use ("tcp 7000,7100 udp ...")
     std::vector<std::string> busy;         // other programs on AirPlay's ports ("tcp 7000 carplay[812]")
     std::vector<std::string> log;          // the newest log lines, for the app's diagnostics
-    std::vector<std::string> shm;          // /dev/shm/mgu-video-* as this service sees them
+    std::vector<std::string> shm;
+    std::vector<std::string> hotspot;      // the car's access points (netif.h hotspot_info)
+    std::string mdns;                      // mDNS questions seen and answered per interface
+    std::vector<std::string> clients;      // devices seen on the Wi-Fi networks ("wlan_bridge 172.16.222.10")          // /dev/shm/mgu-video-* as this service sees them
     unsigned width = 0, height = 0;
     double fps = 0;
     uint64_t frames = 0, dropped = 0, corrupted = 0;

@@ -136,5 +136,9 @@
  "AirPlay port in use": "port AirPlay occupé",
  "absent": "absent",
  "not a regular file": "pas un fichier normal",
- "no video header": "pas d'en-tête vidéo"
+ "no video header": "pas d'en-tête vidéo",
+ "Car hotspot": "Hotspot de la voiture",
+ "On the Wi-Fi": "Sur le Wi-Fi",
+ "nobody": "personne",
+ "AirPlay searches (received/answered)": "Recherches AirPlay (reçues/répondues)"
 }

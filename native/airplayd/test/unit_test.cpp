@@ -17,6 +17,7 @@
 #include "atlas_ops.h"
 #include "fake_msdk.h"
 #include "hud_feed.h"
+#include "netif.h"
 #include "pipeline.h"
 #include "status.h"
 #include "video_out.h"
@@ -202,8 +203,66 @@ static void test_pipeline()
     CHECK(access(path.c_str(), F_OK) != 0);   // removed at stop
 }
 
+static void put(const std::string &p, const std::string &text)
+{
+    std::ofstream f(p, std::ios::binary);
+    f << text;
+}
+
+static void test_netif()
+{
+    using apd::NetIf;
+    auto mk = [](const char *name, const char *ip, uint32_t addr) {
+        NetIf n;
+        n.name = name;
+        n.ip = ip;
+        n.addr = addr;
+        n.up = true;
+        return n;
+    };
+    std::vector<NetIf> ifs = {mk("vlan80", "160.48.199.1", 1), mk("wlan0", "192.168.1.30", 2),
+                              mk("wlan_bridge", "172.16.222.97", 3), mk("eth0", "10.0.0.2", 4)};
+    /* the hotspot first, then the other Wi-Fi; internal VLANs and wired left out */
+    NetIf n = apd::pick_ifs(ifs, "");
+    CHECK(n.name == "wlan_bridge,wlan0" && n.ip == "172.16.222.97,192.168.1.30" && n.addr == 3);
+    n = apd::pick_ifs(ifs, "eth0,wlan0,nope");
+    CHECK(n.name == "eth0,wlan0" && n.addr == 4);
+    CHECK(apd::pick_ifs({ifs[0]}, "").name.empty());
+    CHECK(apd::split_list("a,,b").size() == 2);
+
+    /* the hotspot from hostapd's config, the passphrase included */
+    std::string d = "/tmp/apd-unit-proc";
+    if (system(("rm -rf " + d + " && mkdir -p " + d + "/412 " + d + "/77 " + d + "/9").c_str())) {}
+    put(d + "/412/comm", "hostapd\n");
+    put(d + "/412/cmdline", std::string("/usr/sbin/hostapd\0-B\0", 21) + d + "/ap.conf" + std::string("\0", 1));
+    put(d + "/ap.conf", "# car\ninterface=wlan1\nbridge=wlan_bridge\nssid=BMW 12345\nwpa_passphrase=s3cret pass\n"
+                        "ignore_broadcast_ssid=0\n");
+    put(d + "/77/comm", "hostapd\n");
+    put(d + "/77/cmdline", std::string("hostapd\0/nowhere.conf", 21));
+    put(d + "/9/comm", "init\n");
+    std::vector<std::string> hs = apd::hotspot_info(d);
+    CHECK(hs.size() == 2);
+    bool a = false, b = false;
+    for (const std::string &h : hs) {
+        a |= h == "wlan_bridge ssid BMW 12345 pass s3cret pass";
+        b |= h.find("hostapd[77] hostapd /nowhere.conf: config not readable") == 0;
+    }
+    CHECK(a && b);
+    CHECK(apd::hotspot_info(d + "/9") == std::vector<std::string>{"no hostapd running"});
+
+    /* who is on the Wi-Fi, from the ARP table */
+    put(d + "/arp", "IP address       HW type     Flags       HW address            Mask     Device\n"
+                    "172.16.222.10    0x1         0x2         aa:bb:cc:dd:ee:ff     *        wlan_bridge\n"
+                    "172.16.222.11    0x1         0x0         00:00:00:00:00:00     *        wlan_bridge\n"
+                    "160.48.199.5     0x1         0x2         aa:bb:cc:dd:ee:01     *        vlan80\n"
+                    "192.168.1.1      0x1         0x2         aa:bb:cc:dd:ee:02     *        wlan0\n");
+    std::vector<std::string> cl = apd::net_clients("wlan_bridge,wlan0", d + "/arp");
+    CHECK(cl.size() == 2 && cl[0] == "wlan_bridge 172.16.222.10" && cl[1] == "wlan0 192.168.1.1");
+}
+
 int main()
 {
+    test_netif();
     test_atlas();
     test_video_out();
     test_status();

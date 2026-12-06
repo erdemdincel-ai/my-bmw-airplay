@@ -63,6 +63,11 @@ std::string to_json(const Status &s, int64_t ts)
     for (size_t i = 0; i < s.busy.size(); i++) o << (i ? "," : "") << q(s.busy[i]);
     o << "],\"log\":[";
     for (size_t i = 0; i < s.log.size(); i++) o << (i ? "," : "") << q(s.log[i]);
+    if (!s.mdns.empty()) o << "],\"mdns\":" << q(s.mdns) << ",\"hotspot\":[";
+    else o << "],\"hotspot\":[";
+    for (size_t i = 0; i < s.hotspot.size(); i++) o << (i ? "," : "") << q(s.hotspot[i]);
+    o << "],\"clients\":[";
+    for (size_t i = 0; i < s.clients.size(); i++) o << (i ? "," : "") << q(s.clients[i]);
     o << "],\"shm\":[";
     for (size_t i = 0; i < s.shm.size(); i++) o << (i ? "," : "") << q(s.shm[i]);
     o << "],\"hud\":{\"state\":" << q(s.hud_state) << ",\"size\":" << q(s.hud_size) << ",\"fps\":" << num(s.hud_fps);

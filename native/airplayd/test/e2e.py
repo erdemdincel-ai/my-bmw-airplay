@@ -133,6 +133,12 @@ try:
     ans = mdns_query('_raop._tcp.local')
     check(b'My Bmw AirPlay' in ans, 'mDNS answers _raop._tcp')
     check(b'features=' in ans or b'ft=' in ans, 'TXT record with the features')
+    s = wait_for(lambda s: '/' in s.get('mdns', '') and not s.get('mdns', '').startswith(iface() + ' 0/'), 3)
+    m = s.get('mdns', '')
+    check(m.startswith(iface() + ' ') and int(m.split()[1].split('/')[1].rstrip(',')) > 0,
+          'mDNS questions counted and answered on %s (%s)' % (iface(), m))
+    check(isinstance(s.get('hotspot'), list) and isinstance(s.get('clients'), list),
+          'hotspot and Wi-Fi clients reported (%s, %s)' % (s.get('hotspot'), s.get('clients')))
 
     r = http_get('/info')
     check(r.startswith(b'RTSP/1.0 200'), 'GET /info -> 200 (%r)' % r[:40])

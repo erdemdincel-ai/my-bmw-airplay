@@ -11,8 +11,8 @@
  */
 const fs = require('fs');
 
-const ROWS = 20;
-const MAX = 110;   // characters a row: the HMI's list cuts longer ones
+const ROWS = 30;
+const MAX = 68;    // characters a row: the HMI's list cuts longer ones (about 95 seen cut in the car, with the font's widths)
 
 /* A video file's header as this process sees it. */
 function videoFile(p) {
@@ -26,9 +26,22 @@ function videoFile(p) {
     return b.readUInt32LE(8) + 'x' + b.readUInt32LE(12) + ' seq ' + b.readUInt32LE(16) + ' uid ' + st.uid;
 }
 
+/* A long row on several, cut after a space when there is one late enough. */
+function wrap(s) {
+    const out = [];
+    while (s.length > MAX) {
+        let cut = s.lastIndexOf(' ', MAX);
+        if (cut < MAX / 2) cut = MAX;
+        out.push(s.slice(0, cut).trimEnd());
+        s = '   ' + s.slice(cut).trimStart();
+    }
+    out.push(s);
+    return out;
+}
+
 function lines({ st, gpu, center, t, appVersion }) {
     const out = [];
-    const add = (s) => { s = String(s); while (s.length > MAX) { out.push(s.slice(0, MAX)); s = '   ' + s.slice(MAX); } out.push(s); };
+    const add = (s) => { wrap(String(s)).forEach((l) => out.push(l)); };
     const yes = (v) => (v ? t('yes') : t('no'));
     add(t('Receiver') + ' : ' + st.state + (st.error ? ' - ' + st.error : '') + (st.version ? ' (v' + st.version + ')' : '') + ', app v' + (appVersion || '?'));
     if (st.detail) add(t('Detail') + ' : ' + st.detail);
@@ -36,6 +49,11 @@ function lines({ st, gpu, center, t, appVersion }) {
         add(t('Wi-Fi') + ' : ' + (st.iface ? st.iface + ' ' + st.ip : t('none')) + (st.ports ? ' | ' + st.ports : '') + (st.firewall ? ' | ' + t('firewall') + ' ' + st.firewall : ''));
         add(t('Interfaces') + ' : ' + ((st.interfaces || []).join(', ') || t('none')));
         if ((st.busy || []).length) add(t('Ports in use') + ' : ' + st.busy.join(', '));
+        // the car's own Wi-Fi: what the iPhone joins outside of CarPlay, and who is on it
+        (st.hotspot || []).forEach((h) => add(t('Car hotspot') + ' : ' + h));
+        add(t('On the Wi-Fi') + ' : ' + ((st.clients || []).join(', ') || t('nobody')));
+        // the iPhone's AirPlay searches (mDNS questions) that reached the receiver, and how many it answered
+        if (st.mdns) add(t('AirPlay searches (received/answered)') + ' : ' + st.mdns);
     }
     if (!gpu) add(t('Renderer') + ' : ' + t('none (software drawing)'));
     else {
@@ -56,7 +74,13 @@ function lines({ st, gpu, center, t, appVersion }) {
         const h = st.hud || {};
         add(t('HUD') + ' : ' + (h.state || '?') + (h.size ? ' ' + h.size : '') + (h.fps ? ', ' + h.fps + ' ' + t('frames/s') : '') + (h.error ? ' (' + h.error + ')' : ''));
         add(t('Receiver log') + ' :');
-        (st.log || []).slice(-(ROWS - out.length)).forEach((l) => out.push(String(l).slice(0, MAX)));
+        const room = ROWS - out.length;
+        const tail = [];
+        for (let i = (st.log || []).length - 1; i >= 0 && tail.length < room; i--) {
+            const parts = wrap(String(st.log[i]));
+            tail.unshift(...parts.slice(0, room - tail.length));
+        }
+        tail.forEach((l) => out.push(l));
     }
     return out.slice(0, ROWS);
 }

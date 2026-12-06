@@ -32,13 +32,15 @@ mais pas è, à, ê, ç, ô : leurs traductions s'en passent, et `tests/test_fre
 
 ## État
 
-Rien n'a encore été essayé dans la voiture : tout est vérifié sur PC seulement.
+Essais dans la voiture (6 décembre 2026) : la mire HUD s'affiche ; le récepteur démarre (ports de
+repli, la CarPlay tient le 7000) et attend sur `wlan_bridge` ; l'iPhone connecté au Wi-Fi
+« DIRECT-BMW … » ne voit pas encore « My Bmw AirPlay ». La mire de l'écran central ne s'affiche pas.
 
 - **Étape A, squelette** : tuile, menu, écran d'attente AirPlay, en français. Aperçu PC.
 - **Étape B, pont vidéo** : « Mire de test sur l'écran central » (l'app écrit une vidéo I420 que
   le renderer dessine) et « Mire de test sur le HUD » (cluster-render). Vérifié avec le vrai
   renderer `mgu-render` en rejeu et avec le service cluster-render sur PC.
-- **Étape C, récepteur** (`native/airplayd`, 0.1.1) : écrit, compilé pour la tête, testé sur PC
+- **Étape C, récepteur** (`native/airplayd`, 0.1.2) : écrit, compilé pour la tête, testé sur PC
   (annonce mDNS, réponse AirPlay, image vers l'écran et le HUD, auto-test). **Expérimental** :
   le décodage GPU, le réseau de la voiture et l'échange FairPlay avec un vrai iPhone ne peuvent
   être vérifiés que dans la voiture.
@@ -69,12 +71,16 @@ Voiture prête à rouler, à l'arrêt, levier en P. Ouvrir **My Bmw AirPlay**.
    passant en D.
 4. **Réseau** : arrêter l'auto-test. Le menu affiche la ligne **Wi-Fi** : interface et adresse où
    le récepteur s'annonce (`wlan_bridge` attendu), ou « aucun » avec la liste des interfaces vues.
-   Connecter l'iPhone au **Wi-Fi de la voiture** (point d'accès BMW).
+   Connecter l'iPhone au **Wi-Fi de la voiture** (« DIRECT-BMW … » : celui de la CarPlay sans fil,
+   présent même sans internet). Le récepteur s'annonce aussi sur le Wi-Fi dont la voiture est
+   cliente (par exemple celui de la maison, `wlan0`), s'il y en a un.
 5. **iPhone** : Centre de contrôle → **Recopie de l'écran** → « My Bmw AirPlay ». L'état passe à
    « iPhone connecté » puis « Affichage de l'iPhone ».
 
-À chaque étape qui échoue, ouvrir **Diagnostic** (menu de l'app) et photographier l'écran :
-récepteur et détail de l'erreur, Wi-Fi et ports, ports occupés par d'autres programmes,
+À chaque étape qui échoue, ouvrir **Diagnostic** (menu de l'app) et photographier tout l'écran
+(faire défiler) : récepteur et détail de l'erreur, Wi-Fi et ports, ports occupés par d'autres
+programmes, hotspot de la voiture (nom, mot de passe si lisible), appareils vus sur le Wi-Fi,
+recherches AirPlay de l'iPhone reçues et répondues par interface,
 renderer (dialecte, vidéo oui/non, dernière erreur), fichier de la mire vu par l'app et par le
 récepteur, HUD, et les dernières lignes du journal du récepteur. Le diagnostic est aussi écrit
 dans le journal de l'app (« Journal en QR » dans les réglages).

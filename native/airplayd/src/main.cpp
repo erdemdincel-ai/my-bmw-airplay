@@ -183,7 +183,7 @@ int main(int argc, char **argv)
     st.name = a.name;
     st.version = APD_VERSION;
     std::string want = a.start ? "start" : "stop", mode = "stop", last_json;
-    int64_t next_tick = 0, next_fw = 0, retry_at = 0;
+    int64_t next_tick = 0, next_fw = 0, retry_at = 0, next_net = 0;
     apd::NetIf cur;
     apd::Ports cur_ports;
     std::string last_ifs = "-";
@@ -229,12 +229,28 @@ int main(int argc, char **argv)
             if (all != last_ifs) cld::log('I', "interfaces: %s", all.empty() ? "none" : all.c_str());
             last_ifs = all;
             st.shm = apd::shm_videos();
+            if (now >= next_net) {
+                /* the car's hotspot and who is on it: is the iPhone on the car's Wi-Fi? */
+                std::vector<std::string> hs = apd::hotspot_info();
+                std::string all_if;
+                for (const apd::NetIf &n : ifs) all_if += (all_if.empty() ? "" : ",") + n.name;
+                st.clients = apd::net_clients(all_if);
+                if (hs != st.hotspot)
+                    for (const std::string &h : hs) {
+                        /* the passphrase stays out of the log */
+                        size_t p = h.find(" pass ");
+                        cld::log('I', "hotspot: %s", (p == std::string::npos ? h : h.substr(0, p)).c_str());
+                    }
+                st.hotspot = hs;
+                next_net = now + 5000;
+            }
         }
 
         if (want != mode) {
             stop_all();
             st.error.clear();
             st.detail.clear();
+            st.mdns.clear();
             if (want == "start" || want == "selftest") {
                 st.state = "starting";
                 retry_at = 0;
@@ -262,7 +278,7 @@ int main(int argc, char **argv)
         }
 
         if (mode == "pending-start" && now >= retry_at && tick) {
-            apd::NetIf n = apd::pick_if(ifs, a.iface);
+            apd::NetIf n = apd::pick_ifs(ifs, a.iface);
             if (n.name.empty()) {
                 st.state = "error";
                 st.error = "no Wi-Fi network";
@@ -278,8 +294,9 @@ int main(int argc, char **argv)
                     for (const std::string &b : busy) cld::log('W', "port in use: %s", b.c_str());
                 st.ports = ro.ports.text();
                 ro.name = a.name;
-                ro.hw_addr = apd::mac_of(n.name);
+                ro.hw_addr = apd::mac_of(apd::split_list(n.name)[0]);
                 ro.mdns_addr = n.addr;
+                ro.mdns_ips = n.ip;
                 ro.keyfile = a.keyfile;
                 apd::Pipeline::Options po;
                 po.video_path = a.video;
@@ -312,9 +329,15 @@ int main(int argc, char **argv)
         }
 
         if (mode == "start" && tick) {
+            st.mdns = apd::Receiver::mdns_stats();
             bool restart = rx.tick();
-            apd::NetIf n = apd::pick_if(ifs, a.iface);
-            if (n.name != cur.name || n.addr != cur.addr) {
+            apd::NetIf n = apd::pick_ifs(ifs, a.iface);
+            bool changed = n.name != cur.name || n.ip != cur.ip;
+            /* a network other than the one the phone streams on came or went
+             * (the car leaves the home Wi-Fi): wait for the stream to end */
+            bool same_first = !n.name.empty() && n.addr == cur.addr &&
+                              apd::split_list(n.name)[0] == apd::split_list(cur.name)[0];
+            if (changed && !(same_first && rx.mirroring())) {
                 cld::log('I', "network changed (%s %s -> %s %s): restarting", cur.name.c_str(), cur.ip.c_str(),
                          n.name.c_str(), n.ip.c_str());
                 restart = true;

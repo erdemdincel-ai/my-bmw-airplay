@@ -29,6 +29,7 @@ public:
         std::string name = "My Bmw AirPlay";
         std::vector<char> hw_addr;     // 6 bytes
         uint32_t mdns_addr = 0;        // IPv4 (network order) mDNS answers with and joins on
+        std::string mdns_ips;          // or several, "a.b.c.d,e.f.g.h": answers on each
         std::string keyfile;           // the receiver's key (empty: a new one each start)
         unsigned width = 1920, height = 1080, fps = 30;
         Ports ports;                   // netif.h pick_ports()
@@ -42,6 +43,8 @@ public:
     /* err: a short reason the app translates; detail(): what exactly failed */
     bool start(const Options &o, std::string *err);
     std::string detail() const { return detail_; }
+    /* mDNS questions seen and answered per interface since start (lib/mdnsd patch) */
+    static std::string mdns_stats();
     void stop();
     bool running() const { return raop_ != nullptr; }
 

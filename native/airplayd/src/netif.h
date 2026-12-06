@@ -25,6 +25,14 @@ std::vector<NetIf> list_ifs();
  * wlan_bridge on MGU; then wlan*, uap*, ap*, wl*, p2p*). Empty name: none. */
 NetIf pick_if(const std::vector<NetIf> &ifs, const std::string &want);
 
+/* Every network to advertise on, pick_if()'s first, then the other wireless
+ * ones that are up (the car may be a client of another Wi-Fi, e.g. the home
+ * one, on wlan0, besides its own hotspot). `want` may list names, comma
+ * separated. Merged into one NetIf: names and ips comma separated, addr the
+ * first's. Empty name: none. */
+NetIf pick_ifs(const std::vector<NetIf> &ifs, const std::string &want);
+std::vector<std::string> split_list(const std::string &s);
+
 /* The interface's MAC as 6 bytes; a stable made-up one (locally
  * administered) when it has none. */
 std::vector<char> mac_of(const std::string &ifname);
@@ -54,8 +62,17 @@ std::vector<std::string> airplay_port_users();
  * accepts ports p (and UDP 5353) on ifname (the unit's firewall drops the rest).
  * Returns "added", "kept", "absent" (no such table/chain or no nft: nothing
  * to do) or "error: ...". */
-std::string firewall_ensure(const std::string &ifname, const Ports &p);
+std::string firewall_ensure(const std::string &ifnames, const Ports &p);   // comma separated
 void firewall_close();
+
+/* The car's own Wi-Fi access points as hostapd runs them: "wlan_bridge ssid
+ * <name> pass <passphrase> (hidden)" each, from the hostapd processes' config
+ * files; or why none is known. What the driver needs to join the iPhone to
+ * the car's Wi-Fi outside of CarPlay. */
+std::vector<std::string> hotspot_info(const std::string &proc = "/proc");
+/* The devices the head unit has talked to lately on these interfaces (comma
+ * separated), from the ARP table: "wlan_bridge 172.16.222.10", ... */
+std::vector<std::string> net_clients(const std::string &ifnames, const std::string &arp = "/proc/net/arp");
 
 }  // namespace apd
 

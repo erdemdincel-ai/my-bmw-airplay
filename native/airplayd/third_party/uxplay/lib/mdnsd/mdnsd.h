@@ -48,5 +48,8 @@ void mdnsd_set_services(mdnsd_t *mdnsd, const mdnsd_service_t *airplay,
                         const mdnsd_service_t *raop);
 void mdnsd_announce(mdnsd_t *mdnsd, uint32_t ttl);
 void mdnsd_goodbye(mdnsd_t *mdnsd, const mdnsd_service_t *service);
+/* mybmw-airplay patch: what came in since start, for diagnostics:
+ * "wlan_bridge 12/3, other 40" (questions/answered) */
+void mdnsd_stats(char *buf, size_t len);
 
 #endif

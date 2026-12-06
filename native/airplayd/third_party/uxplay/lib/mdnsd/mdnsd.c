@@ -54,12 +54,20 @@ typedef enum {
     MDNS_FAMILY_IPV6
 } mdns_family_t;
 
+#define MDNSD_MAX_IF4 8
+
 struct mdnsd_s {
     char host_name[MDNSD_MAX_NAME];
     mdnsd_service_t airplay;
     mdnsd_service_t raop;
 
-    uint32_t ipv4_addr;
+    uint32_t ipv4_addr;          /* the address answers are built with now */
+    /* mybmw-airplay patch: every IPv4 interface to answer on (MDNSD_IPV4 may
+     * hold a comma-separated list); answers carry the A record of the
+     * interface the query came in on. */
+    uint32_t ipv4_list[MDNSD_MAX_IF4];
+    unsigned int ipv4_ifidx[MDNSD_MAX_IF4];
+    int ipv4_count;
     unsigned char ipv6_addr[16];
     unsigned int ipv6_scope_id;
     int sock_fd4;
@@ -487,6 +495,178 @@ static int mdns_get_default_ipv6(unsigned char addr[16], unsigned int *scope_id)
 #endif
 }
 
+static int mdns_open_socket4(uint32_t iface_addr);
+
+/* mybmw-airplay patch: counters for diagnostics (mdnsd_stats) */
+static struct {
+    unsigned int ifindex;
+    unsigned long queries, answered;
+} mdns_counts[MDNSD_MAX_IF4];
+static unsigned long mdns_ignored;
+static mutex_handle_t mdns_counts_mutex;
+static int mdns_counts_init;
+
+static void mdns_count(unsigned int ifindex, int ignored, int answered)
+{
+    if (!mdns_counts_init) {
+        return;
+    }
+    MUTEX_LOCK(mdns_counts_mutex);
+    if (ignored) {
+        mdns_ignored++;
+    } else {
+        for (int i = 0; i < MDNSD_MAX_IF4; i++) {
+            if (mdns_counts[i].ifindex == ifindex || !mdns_counts[i].queries) {
+                mdns_counts[i].ifindex = ifindex;
+                if (answered) mdns_counts[i].answered++;
+                else mdns_counts[i].queries++;
+                break;
+            }
+        }
+    }
+    MUTEX_UNLOCK(mdns_counts_mutex);
+}
+
+void mdnsd_stats(char *buf, size_t len)
+{
+    size_t n = 0;
+    if (!len) return;
+    buf[0] = 0;
+    if (!mdns_counts_init) {
+        snprintf(buf, len, "not started");
+        return;
+    }
+    MUTEX_LOCK(mdns_counts_mutex);
+    for (int i = 0; i < MDNSD_MAX_IF4 && n < len; i++) {
+        char name[IF_NAMESIZE] = "?";
+        if (!mdns_counts[i].queries) continue;
+#ifndef _WIN32
+        if (!mdns_counts[i].ifindex || !if_indextoname(mdns_counts[i].ifindex, name)) {
+            snprintf(name, sizeof(name), "if%u", mdns_counts[i].ifindex);
+        }
+#endif
+        n += (size_t) snprintf(buf + n, len - n, "%s%s %lu/%lu", n ? ", " : "",
+                               name, mdns_counts[i].queries, mdns_counts[i].answered);
+    }
+    if (n < len) {
+        snprintf(buf + n, len - n, "%sother %lu", n ? ", " : "", mdns_ignored);
+    }
+    MUTEX_UNLOCK(mdns_counts_mutex);
+}
+
+#ifndef _WIN32
+/* mybmw-airplay patch: interface index of a local IPv4 address (0 if none). */
+static unsigned int mdns_ifindex_of4(uint32_t want)
+{
+    struct ifaddrs *ifaddr, *ifa;
+    unsigned int idx = 0;
+    if (getifaddrs(&ifaddr) == -1) {
+        return 0;
+    }
+    for (ifa = ifaddr; ifa; ifa = ifa->ifa_next) {
+        if (ifa->ifa_addr && ifa->ifa_addr->sa_family == AF_INET &&
+            ((struct sockaddr_in *) ifa->ifa_addr)->sin_addr.s_addr == want) {
+            idx = if_nametoindex(ifa->ifa_name);
+            break;
+        }
+    }
+    freeifaddrs(ifaddr);
+    return idx;
+}
+#endif
+
+/* mybmw-airplay patch: fill ipv4_list from MDNSD_IPV4 ("a.b.c.d[,e.f.g.h...]"),
+ * else from the default address. */
+static void mdns_load_ipv4_list(mdnsd_t *mdnsd)
+{
+    mdnsd->ipv4_count = 0;
+#ifndef _WIN32
+    const char *want = getenv("MDNSD_IPV4");
+    if (want && strchr(want, ',')) {
+        char buf[256];
+        char *save = NULL;
+        snprintf(buf, sizeof(buf), "%s", want);
+        for (char *tok = strtok_r(buf, ", ", &save); tok && mdnsd->ipv4_count < MDNSD_MAX_IF4;
+             tok = strtok_r(NULL, ", ", &save)) {
+            struct in_addr in;
+            if (inet_pton(AF_INET, tok, &in) == 1 && in.s_addr) {
+                mdnsd->ipv4_list[mdnsd->ipv4_count] = in.s_addr;
+                mdnsd->ipv4_ifidx[mdnsd->ipv4_count] = mdns_ifindex_of4(in.s_addr);
+                mdnsd->ipv4_count++;
+            }
+        }
+    }
+#endif
+    if (!mdnsd->ipv4_count) {
+        uint32_t a = mdns_get_default_ipv4();
+        if (a) {
+            mdnsd->ipv4_list[0] = a;
+#ifndef _WIN32
+            mdnsd->ipv4_ifidx[0] = mdns_ifindex_of4(a);
+#else
+            mdnsd->ipv4_ifidx[0] = 0;
+#endif
+            mdnsd->ipv4_count = 1;
+        }
+    }
+    mdnsd->ipv4_addr = mdnsd->ipv4_count ? mdnsd->ipv4_list[0] : 0;
+}
+
+/* mybmw-airplay patch: build answers for, and send multicast out of,
+ * interface i of ipv4_list. */
+static void mdns_select_if4(mdnsd_t *mdnsd, int i)
+{
+    struct in_addr iface;
+    if (i < 0 || i >= mdnsd->ipv4_count) {
+        return;
+    }
+    mdnsd->ipv4_addr = mdnsd->ipv4_list[i];
+    if (mdnsd->sock_fd4 != -1 && mdnsd->ipv4_count > 1) {
+        iface.s_addr = mdnsd->ipv4_list[i];
+        setsockopt(mdnsd->sock_fd4, IPPROTO_IP, IP_MULTICAST_IF,
+                   (const char *) &iface, sizeof(iface));
+    }
+}
+
+/* mybmw-airplay patch: index in ipv4_list of the interface a packet came in
+ * on; -1 to ignore it (another interface of the car, e.g. its internal VLANs). */
+static int mdns_if4_of_arrival(const mdnsd_t *mdnsd, unsigned int ifindex)
+{
+    int i;
+    for (i = 0; i < mdnsd->ipv4_count; i++) {
+        if (ifindex && mdnsd->ipv4_ifidx[i] == ifindex) {
+            return i;
+        }
+    }
+    for (i = 0; i < mdnsd->ipv4_count; i++) {
+        if (!mdnsd->ipv4_ifidx[i]) {
+            return i;   /* index unknown: answer as before */
+        }
+    }
+    return mdnsd->ipv4_count ? -1 : 0;
+}
+
+/* mybmw-airplay patch: join the group on the other interfaces of the list
+ * (mdns_open_socket4 joined the first) and ask for the arrival interface. */
+static void mdns_join_more4(mdnsd_t *mdnsd)
+{
+    int one = 1;
+    if (mdnsd->sock_fd4 == -1) {
+        return;
+    }
+#if defined(IP_PKTINFO)
+    setsockopt(mdnsd->sock_fd4, IPPROTO_IP, IP_PKTINFO, (const char *) &one, sizeof(one));
+#endif
+    for (int i = 1; i < mdnsd->ipv4_count; i++) {
+        struct ip_mreq mreq;
+        memset(&mreq, 0, sizeof(mreq));
+        inet_pton(AF_INET, MDNS_ADDR4, &mreq.imr_multiaddr);
+        mreq.imr_interface.s_addr = mdnsd->ipv4_list[i];
+        setsockopt(mdnsd->sock_fd4, IPPROTO_IP, IP_ADD_MEMBERSHIP,
+                   (const char *) &mreq, sizeof(mreq));
+    }
+}
+
 static int mdns_open_socket4(uint32_t iface_addr)
 {
     int fd;
@@ -816,7 +996,10 @@ static void mdns_send_response_locked(mdnsd_t *mdnsd, int include_airplay,
 
 static void mdns_announce_locked(mdnsd_t *mdnsd, uint32_t ttl)
 {
-    mdns_send_response_locked(mdnsd, 1, 1, 1, ttl, MDNS_FAMILY_IPV4, NULL);
+    for (int i = 0; i < (mdnsd->ipv4_count ? mdnsd->ipv4_count : 1); i++) {
+        mdns_select_if4(mdnsd, i);
+        mdns_send_response_locked(mdnsd, 1, 1, 1, ttl, MDNS_FAMILY_IPV4, NULL);
+    }
     mdns_send_response_locked(mdnsd, 1, 1, 1, ttl, MDNS_FAMILY_IPV6, NULL);
 }
 
@@ -867,10 +1050,11 @@ static int mdns_question_matches_service(const mdnsd_t *mdnsd, const char *name,
     return 0;
 }
 
-static void mdns_handle_query(mdnsd_t *mdnsd, const unsigned char *bytes,
-                              size_t length, mdns_family_t family,
-                              const void *from, int from_port)
+static int mdns_handle_query(mdnsd_t *mdnsd, const unsigned char *bytes,
+                             size_t length, mdns_family_t family,
+                             const void *from, int from_port, int if4)
 {
+    int answered = 0;
     uint16_t flags;
     uint16_t qdcount;
     size_t offset = 12;
@@ -880,12 +1064,12 @@ static void mdns_handle_query(mdnsd_t *mdnsd, const unsigned char *bytes,
     int unicast_reply = 0;
 
     if (length < 12) {
-        return;
+        return 0;
     }
 
     flags = mdns_read_u16(bytes + 2);
     if (flags & 0x8000) {
-        return;
+        return 0;
     }
 
     qdcount = mdns_read_u16(bytes + 4);
@@ -912,6 +1096,10 @@ static void mdns_handle_query(mdnsd_t *mdnsd, const unsigned char *bytes,
     }
 
     if (include_airplay || include_raop || include_host) {
+        answered = 1;
+        if (family == MDNS_FAMILY_IPV4) {
+            mdns_select_if4(mdnsd, if4);
+        }
         mdns_send_response_locked(mdnsd, include_airplay, include_raop,
                                   include_host, MDNSD_TTL_SERVICE, family,
                                   NULL);
@@ -922,6 +1110,7 @@ static void mdns_handle_query(mdnsd_t *mdnsd, const unsigned char *bytes,
         }
     }
     MUTEX_UNLOCK(mdnsd->mutex);
+    return answered;
 }
 
 static THREAD_RETVAL mdns_thread(void *arg)
@@ -965,12 +1154,54 @@ static THREAD_RETVAL mdns_thread(void *arg)
         if (ret > 0 && fd4 != -1 && FD_ISSET(fd4, &rfds)) {
             unsigned char buffer[MDNS_MAX_PACKET];
             struct sockaddr_in from;
-            socklen_t from_len = sizeof(from);
-            int received = (int) recvfrom(fd4, (char *) buffer, sizeof(buffer), 0,
+            unsigned int ifindex = 0;
+            int received;
+#if !defined(_WIN32) && defined(IP_PKTINFO)
+            /* mybmw-airplay patch: learn the arrival interface */
+            {
+                struct iovec iov;
+                struct msghdr msg;
+                union { struct cmsghdr h; char b[CMSG_SPACE(sizeof(struct in_pktinfo))]; } ctl;
+                struct cmsghdr *c;
+                iov.iov_base = buffer;
+                iov.iov_len = sizeof(buffer);
+                memset(&msg, 0, sizeof(msg));
+                msg.msg_name = &from;
+                msg.msg_namelen = sizeof(from);
+                msg.msg_iov = &iov;
+                msg.msg_iovlen = 1;
+                msg.msg_control = &ctl;
+                msg.msg_controllen = sizeof(ctl);
+                received = (int) recvmsg(fd4, &msg, 0);
+                for (c = CMSG_FIRSTHDR(&msg); received > 0 && c; c = CMSG_NXTHDR(&msg, c)) {
+                    if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_PKTINFO) {
+                        ifindex = (unsigned int) ((struct in_pktinfo *) CMSG_DATA(c))->ipi_ifindex;
+                    }
+                }
+            }
+#else
+            {
+                socklen_t from_len = sizeof(from);
+                received = (int) recvfrom(fd4, (char *) buffer, sizeof(buffer), 0,
                                           (struct sockaddr *) &from, &from_len);
+            }
+#endif
             if (received > 0) {
-                mdns_handle_query(mdnsd, buffer, (size_t) received,
-                                  MDNS_FAMILY_IPV4, &from, from.sin_port);
+                int if4;
+                MUTEX_LOCK(mdnsd->mutex);
+                if4 = mdns_if4_of_arrival(mdnsd, ifindex);
+                MUTEX_UNLOCK(mdnsd->mutex);
+                /* only questions count (our own answers loop back) */
+                int question = received >= 12 && !(buffer[2] & 0x80);
+                if (question) {
+                    mdns_count(ifindex, if4 < 0, 0);
+                }
+                if (if4 >= 0) {
+                    if (mdns_handle_query(mdnsd, buffer, (size_t) received,
+                                          MDNS_FAMILY_IPV4, &from, from.sin_port, if4) && question) {
+                        mdns_count(ifindex, 0, 1);
+                    }
+                }
             }
         }
         if (ret > 0 && fd6 != -1 && FD_ISSET(fd6, &rfds)) {
@@ -981,7 +1212,7 @@ static THREAD_RETVAL mdns_thread(void *arg)
                                           (struct sockaddr *) &from, &from_len);
             if (received > 0) {
                 mdns_handle_query(mdnsd, buffer, (size_t) received,
-                                  MDNS_FAMILY_IPV6, &from, from.sin6_port);
+                                  MDNS_FAMILY_IPV6, &from, from.sin6_port, -1);
             }
         }
     }
@@ -1046,7 +1277,15 @@ int mdnsd_start(mdnsd_t *mdnsd)
     int error4 = 0;
     int error6 = 0;
 
-    mdnsd->ipv4_addr = mdns_get_default_ipv4();
+    mdns_load_ipv4_list(mdnsd);
+    if (!mdns_counts_init) {
+        MUTEX_CREATE(mdns_counts_mutex);
+        mdns_counts_init = 1;
+    }
+    MUTEX_LOCK(mdns_counts_mutex);
+    memset(mdns_counts, 0, sizeof(mdns_counts));
+    mdns_ignored = 0;
+    MUTEX_UNLOCK(mdns_counts_mutex);
     mdns_get_default_ipv6(mdnsd->ipv6_addr, &mdnsd->ipv6_scope_id);
 
     mdnsd->sock_fd4 = mdns_open_socket4(mdnsd->ipv4_addr);
@@ -1054,6 +1293,7 @@ int mdnsd_start(mdnsd_t *mdnsd)
         error4 = mdnsd->sock_fd4;
         mdnsd->sock_fd4 = -1;
     }
+    mdns_join_more4(mdnsd);
 
     mdnsd->sock_fd6 = mdns_open_socket6(mdnsd->ipv6_scope_id);
     if (mdnsd->sock_fd6 < 0) {
@@ -1158,7 +1398,10 @@ void mdnsd_goodbye(mdnsd_t *mdnsd, const mdnsd_service_t *service)
     }
 
     MUTEX_LOCK(mdnsd->mutex);
-    mdns_send_service_locked(mdnsd, service, 0, 0, MDNS_FAMILY_IPV4, NULL);
+    for (int i = 0; i < (mdnsd->ipv4_count ? mdnsd->ipv4_count : 1); i++) {
+        mdns_select_if4(mdnsd, i);
+        mdns_send_service_locked(mdnsd, service, 0, 0, MDNS_FAMILY_IPV4, NULL);
+    }
     mdns_send_service_locked(mdnsd, service, 0, 0, MDNS_FAMILY_IPV6, NULL);
     MUTEX_UNLOCK(mdnsd->mutex);
 }
