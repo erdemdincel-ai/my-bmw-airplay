@@ -29,15 +29,16 @@ satisfaite.
 
 ## Installer depuis le Store (test de la tuile)
 
-1. Dans la voiture, ouvrir **Store** › **Sources** › **Ajouter** › **GitHub**.
-2. Saisir `erdemdincel-ai/my-bmw-airplay`.
-3. Choisir le canal **Branche `main`** (ce dépôt n'a pas de release : il est lu comme un « repo tree »).
+1. Dans la voiture, ouvrir l'app **Store** › **Settings** › **Add source**.
+2. Saisir `erdemdincel-ai/my-bmw-airplay` (le clavier du Store, ou la page téléphone du Store).
+3. Choisir de suivre la branche **`main`** (le dépôt n'a pas de release : il est lu comme un « repo tree »).
 4. L'app **My Bmw AirPlay** apparaît dans la liste de la source : **Installer**. La voiture la
    construit elle-même (une à deux minutes), avec le SDK de ses propres apps BMW.
 5. La tuile apparaît dans le menu des apps. Sans le récepteur, l'écran indique
    « Receiver not installed » ; le réglage *Demo status* montre les écrans « Waiting » et « iPhone connected ».
 
-Si le dépôt est privé, il faut un jeton GitHub (lecture seule) dans la source ; public, rien à faire.
+Si le dépôt est privé, il faut un compte dans Store › Settings › **Accounts** (Sign in with GitHub, avec l'app GitHub mgu-store installée sur le dépôt, ou un jeton) ; public, rien à faire.
+Le renderer `idrive7-renderd` vient de la source idrive7-apps, présente par défaut dans le Store.
 
 ## Développer sur PC
 
