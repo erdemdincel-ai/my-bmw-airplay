@@ -29,5 +29,26 @@
         "oap-sdk"
       ]
     }
-  }
+  },
+  "tools": [
+    {
+      "id": "mybmw-airplayd",
+      "path": "native/airplayd/prebuilt",
+      "version": "0.1.0",
+      "title": "Récepteur My Bmw AirPlay",
+      "description": "Le récepteur AirPlay (recopie d'écran) de My Bmw AirPlay : il s'annonce sur le Wi-Fi de la voiture et décode l'image de l'iPhone sur le GPU pour l'écran central et, à l'arrêt, l'affichage tête haute. Installé avec l'app, qui le démarre et l'arrête.",
+      "mguHmi": [
+        "ID7"
+      ],
+      "service": {
+        "exec": "airplayd",
+        "args": [
+          "--group",
+          "{app_gid}"
+        ],
+        "user": "root",
+        "runtimeDirectory": "mybmw-airplay"
+      }
+    }
+  ]
 }

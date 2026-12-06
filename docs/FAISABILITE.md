@@ -7,9 +7,9 @@ Ce qui a été vérifié dans les dépôts de référence, et ce qui reste à pr
 - **Publication** (mgu-store `docs/PUBLISHING.md`) : un dépôt « repo tree » avec `mgu-repo.json`
   suffit ; la voiture construit l'app avec le SDK de ses apps BMW (aucun SDK dans le dépôt).
   Identifiant préfixé (`mybmw_`), `"mguHmi": ["ID7"]`.
-- **Outil natif** : un binaire root s'installe uniquement comme « tool » (`component.json`,
-  fichiers précompilés commités, unités systemd, hooks `activate`/`deactivate`). L'app JS ne peut
-  pas l'installer elle-même.
+- **Outil natif** : un binaire root s'installe comme « tool ». Ici : une entrée `"tools"` de
+  `mgu-repo.json` avec `"service"` ; la voiture écrit l'unité systemd et n'installe que le
+  programme (`exec`), d'où le clip d'auto-test intégré au binaire. L'app le `requires`.
 - **Surface vidéo** (idrive7-apps `kit/renderd/PROTOCOL.md`, « Video ») : le renderer lit des images
   I420 qu'un autre processus écrit dans `/dev/shm/mgu-video-<nom>` (en-tête de 64 octets, 1 à 4
   emplacements, jusqu'à 2048×2048, 12 Mio par app). L'app nomme le fichier (`gpu.video(1, path)`)
@@ -25,16 +25,20 @@ Ce qui a été vérifié dans les dépôts de référence, et ce qui reste à pr
    Bonjour/mDNS et AirPlay. Pistes : le Wi-Fi que la tête ouvre pour CarPlay sans fil (l'iPhone y
    est déjà connecté pendant CarPlay, mais iOS peut refuser la recopie d'écran pendant une session
    CarPlay), ou le partage de connexion de l'iPhone via mgu-uplink (la tête est alors cliente du
-   point d'accès de l'iPhone, ce qui permet AirPlay). À tester en premier sur la voiture : quelles
-   interfaces existent (`ip addr`), l'iPhone voit-il un service `_airplay._tcp` annoncé dessus ?
+   point d'accès de l'iPhone, ce qui permet AirPlay). Indice trouvé dans waze-on-cluster : sa page de
+   journaux est servie « à un téléphone sur le point d'accès de la voiture » par l'interface
+   `wlan_bridge`, derrière le pare-feu `nft` de la tête (table `ip filter`, chaîne `input`).
+   airplayd s'annonce donc sur `wlan_bridge` et ouvre ses ports dans ce pare-feu. Le menu de l'app
+   affiche l'interface choisie, ou la liste des interfaces vues si aucune ne convient.
 2. **FairPlay.** UxPlay gère la recopie d'écran grâce à « playfair », une réimplémentation de
    l'échange FairPlay d'AirPlay (pas de matériel Apple nécessaire). Cela couvre la recopie
    d'écran et la vidéo non protégée. Les contenus DRM (Netflix, Apple TV+, Disney+) ne passeront
    jamais : ils refusent les récepteurs non certifiés. YouTube passe par la recopie ou par HLS.
 3. **Dépendances d'UxPlay.** UxPlay s'appuie sur GStreamer pour décoder et afficher, absent de
    la tête. On garde sa bibliothèque protocolaire (`lib/`) et on remplace la partie GStreamer par
-   notre décodeur Media SDK et l'écriture dans `/dev/shm`. Il faut aussi OpenSSL et libplist en
-   statique, et un répondeur mDNS (celui de la tête s'il est accessible, sinon un mDNS intégré).
+   le décodeur Media SDK de waze-on-cluster et l'écriture dans `/dev/shm`. OpenSSL 3.0 et
+   libplist 2.6 en statique, mDNS intégré d'UxPlay (`lib/mdnsd`, modifié pour répondre sur
+   l'interface choisie). Fait (`native/airplayd`).
 4. **Performances.** La recopie arrive en H.264 jusqu'à 1080p/60. Le décodage matériel tient la
    charge ; la conversion NV12 vers I420 et la copie dans `/dev/shm` coûtent du CPU sur l'Atom
    (à mesurer, SSE2 si besoin). Le son AirPlay (AAC/ALAC) est hors périmètre au début.
@@ -60,12 +64,13 @@ accepte des calques vidéo. Le récepteur natif y enverra la même image, rédui
   dès maintenant sur la voiture que le HUD affiche une vidéo à l'arrêt, et à quelle cadence.
 - **À vérifier sur la voiture** : que le HUD s'allume à l'arrêt en P, la cadence réelle, et que la
   mire disparaît en passant en D.
-- L'image de l'iPhone sur le HUD dépend de l'étape C (pas d'image sans récepteur).
+- L'image de l'iPhone sur le HUD : faite dans airplayd (réduction au format du HUD, ≤ 12 images/s,
+  seulement sur le battement de l'app). Vérifiée sur PC contre le service cluster-render.
 
 ## Étapes
 
-- **A — Squelette** : fait côté code, à tester sur la voiture (tuile, menu, écran d'attente).
-- **B — Pont vidéo** : un petit outil natif qui écrit une mire I420 dans `/dev/shm`, puis une
-  vidéo H.264 de test décodée par VAAPI ; l'app l'affiche via `mgu_render_client.js`. La même mire
-  sur la cible `hud` de cluster-render, à l'arrêt.
-- **C — Récepteur** : d'abord un test réseau (point 1), puis le portage d'UxPlay.
+- **A — Squelette** : fait, aperçu PC.
+- **B — Pont vidéo** : fait (mires écran central et HUD), vérifié avec le vrai renderer en rejeu.
+- **C — Récepteur** : fait côté code (`native/airplayd` 0.1.0), compilé pour la tête et testé sur
+  PC. Reste à vérifier dans la voiture, dans l'ordre : auto-test (décodage GPU), interface Wi-Fi
+  et pare-feu, l'iPhone qui voit « My Bmw AirPlay », l'échange FairPlay, la cadence, le HUD.

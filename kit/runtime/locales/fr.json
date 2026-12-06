@@ -27,7 +27,6 @@
  "bad status file": "fichier d'état illisible",
  "Parked only": "Uniquement voiture garée",
  "The picture comes back when the car stops": "L'image revient quand la voiture est immobile",
- "The AirPlay receiver comes in a later version": "Le récepteur AirPlay arrive dans une prochaine version",
  "Start it from the menu": "Démarrez-le depuis le menu",
  "DEMO": "DÉMO",
  "HUD": "HUD",
@@ -98,5 +97,19 @@
  "iDrive 7 custom apps": "Apps iDrive 7 personnalisées",
  "Centre screen test picture": "Mire de test sur l'écran central",
  "Stop the centre screen test picture": "Arrêter la mire de l'écran central",
- "The picture shows with the GPU renderer only": "L'image ne s'affiche qu'avec le moteur GPU"
+ "The picture shows with the GPU renderer only": "L'image ne s'affiche qu'avec le moteur GPU",
+ "Receiver self-test (no iPhone)": "Auto-test du récepteur (sans iPhone)",
+ "Stop the self-test": "Arrêter l'auto-test",
+ "Install the receiver tool from the Store": "Installez l'outil récepteur depuis le Store",
+ "Wi-Fi": "Wi-Fi",
+ "firewall": "pare-feu",
+ "none": "aucun",
+ "iPhone picture": "image de l'iPhone",
+ "no Wi-Fi network": "pas de réseau Wi-Fi",
+ "mDNS failed": "échec mDNS",
+ "AirPlay server failed": "échec du serveur AirPlay",
+ "video decoder failed": "échec du décodeur vidéo",
+ "self-test clip missing": "clip d'auto-test absent",
+ "self-test clip unreadable": "clip d'auto-test illisible",
+ "no HUD on this car": "pas de HUD sur cette voiture"
 }

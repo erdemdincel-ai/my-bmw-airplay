@@ -5,3 +5,6 @@ node_modules/
 native/*/build/
 .DS_Store
 __pycache__/
+native/airplayd/deps/*.tar.gz
+native/airplayd/deps/*.tar.xz
+native/airplayd/deps/*.tar.bz2

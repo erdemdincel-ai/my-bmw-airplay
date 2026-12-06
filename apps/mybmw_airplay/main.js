@@ -2,17 +2,20 @@
 /**
  * My Bmw AirPlay - the centre screen as an AirPlay receiver.
  *
- * Stage A: the tile, the menu and the AirPlay waiting screen. The receiver itself is a root tool
- * (native/airplayd, stage C); the picture goes through the renderer's video surface (stage B).
- * Until those exist the app shows "Receiver not installed"; the demo setting shows the other states.
+ * The receiver is a root tool (mybmw-airplayd, native/airplayd): it advertises itself on the car's
+ * Wi-Fi, takes the iPhone's mirroring stream, decodes it on the GPU and writes the picture to a
+ * renderer video file, which VIEW draws (op 19). The app starts and stops it and reads its state
+ * (status.js). Its self-test plays a clip through the same decoder and screens, without an iPhone.
+ * Without the tool the app shows "Receiver not installed"; the demo setting shows the other states.
  *
  * Screens:
- *   MAIN  HMI list: Show AirPlay screen, Start / Stop receiver, HUD test picture, status, settings.
- *   VIEW  the whole display: the waiting screen, later the iPhone's picture.
+ *   MAIN  HMI list: Show AirPlay screen, test pictures, Start / Stop receiver, self-test, status,
+ *         network, HUD, settings.
+ *   VIEW  the whole display: the waiting screen, or the iPhone's picture.
  *
  * Head-up display (setting "hudMirror", off by default): the picture also on the HUD, only while
  * drive_gate.js allows it (a standstill held 3 s, in P, a live speed signal), as a video layer of
- * cluster-render (hud_video.js). The HUD test picture checks that path on the car now; stage C's
+ * cluster-render (hud_video.js). The HUD test picture checks that path from the app; the
  * receiver is told twice a second whether it may use the HUD (status.js hud), and turns it off
  * without that.
  *
@@ -77,13 +80,22 @@ mgu.run({
                 if (h.state === 'on') return t('HUD') + ' : ' + t('test picture') + ' ' + h.size + ', ' + h.fps + ' ' + t('frames/s');
                 return t('HUD') + ' : ' + t(h.state) + (h.error ? ' (' + t(h.error) + ')' : '');
             }
-            if (st.hud && st.hud.state === 'unavailable') return t('HUD') + ' : ' + t('unavailable') + (st.hud.error ? ' (' + st.hud.error + ')' : '');
+            if (st.hud && st.hud.state === 'unavailable') return t('HUD') + ' : ' + t('unavailable') + (st.hud.error ? ' (' + t(st.hud.error) + ')' : '');
+            if (st.hud && st.hud.state === 'on') return t('HUD') + ' : ' + t('iPhone picture') + ' ' + st.hud.size + ', ' + st.hud.fps + ' ' + t('frames/s');
             return t('HUD') + ' : ' + t('ready');
         }
 
         function poll() {
             st = Status.read(settings.get('demo'));
             if (st.state !== lastState) { log.info('receiver ' + st.state + (st.error ? ' (' + st.error + ')' : '')); lastState = st.state; }
+        }
+
+        // where the iPhone finds the receiver: the car's Wi-Fi interface and address
+        function netLine() {
+            if (st.state === 'missing' || st.state === 'stopped' || st.demo || st.selftest) return '';
+            if (st.iface) return t('Wi-Fi') + ' : ' + st.iface + ' ' + (st.ip || '') + (st.firewall && st.firewall.indexOf('error') === 0 ? ' (' + t('firewall') + ' : ' + st.firewall + ')' : '');
+            const ifs = (st.interfaces || []).join(', ');
+            return t('Wi-Fi') + ' : ' + t('none') + (ifs ? ' (' + ifs + ')' : '');
         }
 
         function running() { return ['starting', 'waiting', 'connected', 'streaming'].indexOf(st.state) >= 0; }
@@ -93,7 +105,9 @@ mgu.run({
             const line = t(TEXT[st.state] || st.state);
             ui.text('MENU_STATUS', t('Status') + ' : ' + line + (st.device ? ' - ' + st.device : '') + (st.error ? ' (' + t(st.error) + ')' : ''));
             ui.text('MENU_NAME', st.name ? t('On the iPhone') + ' : ' + t('Screen Mirroring') + ' > ' + st.name : '');
+            ui.text('MENU_NET', netLine());
             ui.text('MENU_HUD', hudLine());
+            ui.text('BTN_SELFTEST', t(st.selftest ? 'Stop the self-test' : 'Receiver self-test (no iPhone)'));
             ui.text('BTN_TOGGLE', t(running() ? 'Stop receiver' : 'Start receiver'));
             ui.text('BTN_HUD_TEST', t(hudTest ? 'Stop the HUD test picture' : 'HUD test picture'));
             ui.text('BTN_CENTER_TEST', t(centerTest ? 'Stop the centre screen test picture' : 'Centre screen test picture'));
@@ -107,6 +121,13 @@ mgu.run({
         ui.onClick('BTN_TOGGLE', () => {
             if (st.state === 'missing') { log.warn('toggle: no receiver tool installed'); return menu(); }
             Status.request(running() ? 'stop' : 'start', log);
+            setTimeout(menu, 500);
+        });
+        ui.onClick('BTN_SELFTEST', () => {
+            if (st.state === 'missing') { log.warn('self-test: no receiver tool installed'); return menu(); }
+            const after = settings.get('autoStart') !== false ? 'start' : 'stop';
+            Status.request(st.selftest ? after : 'selftest', log);
+            if (!st.selftest) ui.open('VIEW');
             setTimeout(menu, 500);
         });
         ui.onClick('BTN_CENTER_TEST', () => {
@@ -124,7 +145,7 @@ mgu.run({
         });
         if (settings.get('autoStart') !== false && st.state === 'stopped') Status.request('start', log);
 
-        // the waiting screen (stage B puts the iPhone's picture here, from the renderer's video surface)
+        // the waiting screen, or the iPhone's picture from the receiver's video file
         const t0 = Date.now();
         // the test picture runs only while the AirPlay screen is shown and the car is parked
         setInterval(() => { center.run(centerTest && ui.isVisible('VIEW') && !driving()); }, 250);
@@ -163,9 +184,9 @@ mgu.run({
             let sub = '';
             if (st.state === 'waiting') sub = t('On the iPhone') + ' : ' + t('Screen Mirroring') + ' > ' + (st.name || 'My Bmw AirPlay');
             else if (st.state === 'streaming' || st.state === 'connected') sub = (st.device || 'iPhone') + (st.width ? '  |  ' + st.width + ' x ' + st.height : '');
-            else if (st.state === 'missing') sub = 'The AirPlay receiver comes in a later version';
+            else if (st.state === 'missing') sub = 'Install the receiver tool from the Store';
             else if (st.state === 'stopped') sub = 'Start it from the menu';
-            else if (st.error) sub = st.error;
+            else if (st.error) sub = t(st.error);
             if (sub) cv.text(sub, cx, 395, 28, th.dim, { align: 'center', font: 'label' });
             const hl = hudLine();
             if (hl) cv.text(hl, cx, 450, 24, hudOn ? th.accent : th.dim, { align: 'center', font: 'label' });

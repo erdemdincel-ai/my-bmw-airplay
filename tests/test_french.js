@@ -11,7 +11,8 @@ const ROOT = path.join(__dirname, '..');
 const fr = JSON.parse(fs.readFileSync(path.join(ROOT, 'kit/runtime/locales/fr.json'), 'utf8'));
 const HMI_ONLY = new Set(['Show AirPlay screen', 'Start receiver', 'Stop receiver', 'HUD test picture', 'Stop the HUD test picture',
     'Parked only (hides the picture while driving)', 'Also on the head-up display (stopped, in P)', 'Start the receiver with the app',
-    'Colour theme', 'Demo status', 'Centre screen test picture', 'Stop the centre screen test picture']);
+    'Colour theme', 'Demo status', 'Centre screen test picture', 'Stop the centre screen test picture',
+    'Receiver self-test (no iPhone)', 'Stop the self-test']);
 
 // the letters of every family and size of the atlases the French package draws with
 const letters = {};
@@ -42,6 +43,11 @@ for (const m of src.matchAll(/^\s+\w+: '([^']+)',$/gm)) used.add(m[1]);         
 for (const m of src.matchAll(/return '([a-z][^']+)';/g)) used.add(m[1]);          // drive_gate why()
 for (const m of src.matchAll(/error = '([a-z][^']+)'/g)) used.add(m[1]);           // hud_video errors
 for (const m of src.matchAll(/error: '([a-z][a-z ]+)' }/g)) used.add(m[1]);                 // status.js errors
+// the receiver's (native/airplayd) errors the app shows: st.error / hud error strings it writes
+const native = ['main.cpp', 'receiver.cpp', 'pipeline.cpp', 'hud_feed.cpp'].map((f) =>
+    fs.readFileSync(path.join(ROOT, 'native/airplayd/src', f), 'utf8')).join('\n');
+for (const m of native.matchAll(/(?:\*err|st\.error|st_\.error) = "([^"]+)"/g)) used.add(m[1]);
+for (const m of native.matchAll(/set\("unavailable", "([^"]+)"\)/g)) used.add(m[1]);
 const spec = JSON.parse(fs.readFileSync(path.join(app, 'app.json'), 'utf8'));
 used.add(spec.title);
 for (const s of spec.screens) {
