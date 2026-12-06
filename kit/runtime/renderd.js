@@ -37,6 +37,7 @@ const CLAIM = 9, TOUCH = 105, CLOSED = 106;
 // mgu-render/1 (mgu-store native/mgu-render/PROTOCOL.md)
 const X = { MODE: 0x4d520001, GRAB: 0x4d520002, READY: 0x4d520101, STATE: 0x4d520102, CCU: 0x4d520103 };
 const X_MODE_LAYER = 1;
+const VIDEO_MSG = 13;       // my-bmw-airplay: VIDEO (iterio / native dialect)
 
 function msg(type, payload) {
     const len = payload ? payload.length : 0;
@@ -61,7 +62,7 @@ class RenderClient extends EventEmitter {
         this.placement = null;
         this.visible = false;
         this.inbuf = Buffer.alloc(0);
-        this.sent = { atlas: new Set(), ramp: new Set(), layer: new Set(), image: new Map() };
+        this.sent = { atlas: new Set(), ramp: new Set(), layer: new Set(), image: new Map(), video: new Map() };
         this.stats = null;
         this.waiting = false;        // a frame was sent, no tick back yet
         this.retry = null;
@@ -180,7 +181,7 @@ class RenderClient extends EventEmitter {
         if (this.sock) this.sock.destroy();
         if (this.fd !== null) { fs.closeSync(this.fd); this.fd = null; }
     }
-    _reset() { this.sent.atlas.clear(); this.sent.ramp.clear(); this.sent.layer.clear(); this.sent.image.clear(); this.waiting = false; }
+    _reset() { this.sent.atlas.clear(); this.sent.ramp.clear(); this.sent.layer.clear(); this.sent.image.clear(); this.sent.video.clear(); this.waiting = false; }
     _write(b) {
         if (this.fd !== null) { fs.writeSync(this.fd, b); return true; }
         return this.sock && this.connected ? this.sock.write(b) : false;
@@ -315,6 +316,7 @@ class RenderClient extends EventEmitter {
         if (r.ramps) r.ramps.forEach((id) => this._ensureRamp(id));
         if (r.layersUsed || r.sublayers) (r.layersUsed || r.sublayers).forEach((id) => this._ensureLayer(id));
         if (r.images) r.images.forEach((id) => this._ensureImage(id));
+        if (r.videos) r.videos.forEach((id) => this._ensureVideo(id));
     }
     /** upload a pixel image when this connection hasn't got its current version */
     _ensureImage(id) {
@@ -328,6 +330,17 @@ class RenderClient extends EventEmitter {
         Buffer.from(im.data.buffer, im.data.byteOffset, n).copy(b, 20);
         this._write(b);
         this.sent.image.set(id, im.ver);
+    }
+    /** my-bmw-airplay: name a video's frame file to the renderer (native dialect: message 13 VIDEO) */
+    _ensureVideo(id) {
+        if (!this.native) { if (!this.vidWarned) { this.vidWarned = true; this.log.warn('renderd: video needs the native dialect (a screen with chrome)'); } return; }
+        const v = rec.videoById.get(id);
+        if (!v || this.sent.video.get(id) === v.path) return;
+        const p = Buffer.from(v.path + '\0', 'utf8'), head = Buffer.alloc(4);
+        head.writeUInt32LE(id, 0);
+        this._write(msg(VIDEO_MSG, Buffer.concat([head, p])));
+        this.sent.video.set(id, v.path);
+        this.log.info('renderd: video ' + id + ' ' + v.path);
     }
     _ensureLayer(id) {
         if (this.sent.layer.has(id)) return;

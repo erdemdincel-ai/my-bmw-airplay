@@ -25,6 +25,11 @@ const { t } = require('./kit/i18n');
 const Gate = require('./drive_gate');
 const Status = require('./status');
 const HudVideo = require('./hud_video');
+const CenterTest = require('./center_test');
+const { setVideo } = require('./kit/record');
+
+const VIDEO_ID = 1;
+const RECEIVER_VIDEO = '/dev/shm/mgu-video-mybmw_airplay';
 
 const W = 1600, H = 520;
 
@@ -45,6 +50,8 @@ mgu.run({
         const driving = () => settings.get('parkedOnly') !== false && gate.moving();
         const hud = HudVideo.create(log);
         let hudTest = false;
+        let centerTest = false;
+        const center = CenterTest.create(log);
         let st = Status.read(settings.get('demo'));
         let lastState = null;
 
@@ -89,6 +96,7 @@ mgu.run({
             ui.text('MENU_HUD', hudLine());
             ui.text('BTN_TOGGLE', t(running() ? 'Stop receiver' : 'Start receiver'));
             ui.text('BTN_HUD_TEST', t(hudTest ? 'Stop the HUD test picture' : 'HUD test picture'));
+            ui.text('BTN_CENTER_TEST', t(centerTest ? 'Stop the centre screen test picture' : 'Centre screen test picture'));
         }
         menu();
         setInterval(() => { if (ui.isVisible('MAIN')) menu(); }, 1000);
@@ -101,6 +109,12 @@ mgu.run({
             Status.request(running() ? 'stop' : 'start', log);
             setTimeout(menu, 500);
         });
+        ui.onClick('BTN_CENTER_TEST', () => {
+            centerTest = !centerTest;
+            log.info('centre test ' + (centerTest ? 'on' : 'off'));
+            if (centerTest) ui.open('VIEW');
+            menu();
+        });
         ui.onClick('BTN_HUD_TEST', () => {
             if (settings.get('hudMirror') !== true) { log.info('hud test: the HUD setting is off'); hudTest = false; }
             else hudTest = !hudTest;
@@ -112,11 +126,23 @@ mgu.run({
 
         // the waiting screen (stage B puts the iPhone's picture here, from the renderer's video surface)
         const t0 = Date.now();
+        // the test picture runs only while the AirPlay screen is shown and the car is parked
+        setInterval(() => { center.run(centerTest && ui.isVisible('VIEW') && !driving()); }, 250);
         ctx.loop('VIEW', 10, () => {
             poll();
             const th = ctx.theme();
             const cv = ctx.canvas(W, H).clear(th.bg);
             const cx = W / 2, now = (Date.now() - t0) / 1000;
+            const bottom = H + (cv.extra || 0);
+            const live = !driving() && (center.running() ? center.path : st.state === 'streaming' ? (st.video || RECEIVER_VIDEO) : null);
+            if (live) {
+                // the picture: the renderer draws the newest frame of the file, fitted in, aspect kept
+                setVideo(VIDEO_ID, live);
+                cv.fillRect(0, 0, W, bottom, '#000000');
+                cv.video(VIDEO_ID, 0, 0, W, bottom, 0);
+                if (!cv.videos) cv.text('The picture shows with the GPU renderer only', cx, 260, 28, th.dim, { align: 'center', font: 'label' });
+                return ui.image('VIEW_GFX', cv);
+            }
             if (driving()) {
                 cv.text('Parked only', cx, 250, 56, th.warn, { align: 'center', font: 'bold' });
                 cv.text('The picture comes back when the car stops', cx, 310, 28, th.dim, { align: 'center', font: 'label' });

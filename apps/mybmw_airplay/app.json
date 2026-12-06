@@ -2,7 +2,7 @@
   "id": "mybmw_airplay",
   "title": "My Bmw AirPlay",
   "description": "Turns the centre screen into an AirPlay receiver: mirror an iPhone or play its video on the iDrive 7 screen, and on the head-up display when stopped in P",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "vendor": "custom",
   "loggingId": "OAE7",
   "iconGlyph": "AP",
@@ -37,6 +37,11 @@
         ],
         [
           "button",
+          "BTN_CENTER_TEST",
+          "Centre screen test picture"
+        ],
+        [
+          "button",
           "BTN_TOGGLE",
           "Start receiver"
         ],
@@ -66,13 +71,13 @@
       "name": "VIEW",
       "kind": "canvas",
       "title": "AirPlay",
-      "chrome": false,
       "buttons": [
         [
           "BTN_BACK_MENU",
           "Menu"
         ]
-      ]
+      ],
+      "bar": false
     }
   ],
   "settings": [

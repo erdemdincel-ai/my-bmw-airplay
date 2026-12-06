@@ -397,6 +397,7 @@ class Canvas {
         return this;
     }
     quad(pts, c) { return this.convex(pts, c); }
+    video() { return this; }    // my-bmw-airplay: software: no video (record.js video)
     triangle(pts, c) { return this.convex(pts, c); }
 
     /**
@@ -619,6 +620,7 @@ class ScaledCanvas {
     line(xa, ya, xb, yb, width, c) { const k = this.k; this.canvas.line(xa * k, ya * k, xb * k, yb * k, width * k, c); return this; }
     convex(pts, c) { this.canvas.convex(this._pts(pts), c); return this; }
     quad(pts, c) { return this.convex(pts, c); }
+    video() { return this; }    // my-bmw-airplay: software: no video (record.js video)
     triangle(pts, c) { return this.convex(pts, c); }
     fill(pts, c) { this.canvas.fill(this._pts(pts), c); return this; }
     fillPolys(polys, c) { this.canvas.fillPolys(polys.map((q) => this._pts(q)), c); return this; }
