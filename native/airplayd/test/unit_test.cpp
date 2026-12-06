@@ -237,11 +237,20 @@ static void test_view()
     /* the app's heartbeat carries the framing */
     {
         std::ofstream f("/tmp/apd-unit-hb");
-        f << "on 1700000000000 zoom=150 dx=-10 dy=999\n";
+        f << "on 1700000000000 zoom=150 dx=-10 dy=999 bright=40\n";
     }
     apd::View hv;
     apd::heartbeat_view("/tmp/apd-unit-hb", &hv);
-    CHECK(hv.zoom == 150 && hv.dx == -10 && hv.dy == 100);
+    CHECK(hv.zoom == 150 && hv.dx == -10 && hv.dy == 100 && hv.bright == 40);
+
+    /* dimmed: Y toward 16, chroma toward 128 */
+    std::vector<uint8_t> dim(apd::atlas_bytes(4, 2), 0);
+    for (int i = 0; i < 8; i++) dim[i] = 216;
+    for (int i = 8; i < 12; i++) dim[i] = 228;
+    apd::atlas_dim(&dim, 4, 2, 50);
+    CHECK(dim[0] == 116 && dim[8] == 178);
+    apd::atlas_dim(&dim, 4, 2, 100);
+    CHECK(dim[0] == 116);
     apd::heartbeat_view("/tmp/apd-unit-none", &hv);
     CHECK(hv.zoom == 100 && hv.dx == 0 && hv.dy == 0);
 }

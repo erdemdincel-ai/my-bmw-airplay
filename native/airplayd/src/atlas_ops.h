@@ -24,7 +24,11 @@ void atlas_fit(const uint8_t *src, uint32_t sw, uint32_t sh, std::vector<uint8_t
  * down); what falls outside dw x dh is cut. 100, 0, 0: atlas_fit. */
 struct View {
     int zoom = 100, dx = 0, dy = 0;
+    int bright = 100;   // percent: the picture dimmed toward black (the HUD at night)
 };
+/* The picture at pct percent of its brightness (Y toward 16, U and V toward
+ * 128, so the colours keep their hue). 100: unchanged. */
+void atlas_dim(std::vector<uint8_t> *a, uint32_t w, uint32_t h, int pct);
 void atlas_fit_view(const uint8_t *src, uint32_t sw, uint32_t sh, std::vector<uint8_t> *dst, uint32_t dw, uint32_t dh,
                     const View &v);
 

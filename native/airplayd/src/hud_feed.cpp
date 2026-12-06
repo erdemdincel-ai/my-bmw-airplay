@@ -141,6 +141,7 @@ void HudFeed::run()
             v = view_;
         }
         atlas_fit_view(src.data(), sw, sh, &out, tw, th, v);
+        atlas_dim(&out, tw, th, v.bright);
         if (out.size() != c->frame_bytes(ref)) continue;
         if (c->frame(ref, &out, ++id)) {
             sent++;

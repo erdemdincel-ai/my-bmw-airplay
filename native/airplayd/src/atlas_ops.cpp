@@ -119,6 +119,22 @@ void atlas_fit_view(const uint8_t *src, uint32_t sw, uint32_t sh, std::vector<ui
     scale_plane_clip(suv + sw / 2, sw / 2, sh / 2, sw, duv + dw / 2, dw / 2, dh / 2, dw, rx / 2, ry / 2, rw / 2, rh / 2);
 }
 
+void atlas_dim(std::vector<uint8_t> *a, uint32_t w, uint32_t h, int pct)
+{
+    if (pct >= 100 || a->size() < atlas_bytes(w, h)) return;
+    if (pct < 0) pct = 0;
+    uint8_t ly[256], lc[256];
+    for (int v = 0; v < 256; v++) {
+        int y = v < 16 ? v : 16 + (v - 16) * pct / 100;
+        ly[v] = uint8_t(y);
+        lc[v] = uint8_t(128 + (v - 128) * pct / 100);
+    }
+    uint8_t *p = a->data();
+    size_t ny = size_t(w) * h, n = atlas_bytes(w, h);
+    for (size_t i = 0; i < ny; i++) p[i] = ly[p[i]];
+    for (size_t i = ny; i < n; i++) p[i] = lc[p[i]];
+}
+
 void atlas_test(std::vector<uint8_t> *dst, uint32_t w, uint32_t h, double t)
 {
     /* BT.709 limited: white, yellow, cyan, green, magenta, red, blue, black */

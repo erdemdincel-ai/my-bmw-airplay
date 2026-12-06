@@ -151,6 +151,7 @@ void heartbeat_view(const std::string &path, View *v)
         if (sscanf(w.c_str(), "zoom=%d", &n) == 1) v->zoom = n < 10 ? 10 : n > 400 ? 400 : n;
         else if (sscanf(w.c_str(), "dx=%d", &n) == 1) v->dx = n < -100 ? -100 : n > 100 ? 100 : n;
         else if (sscanf(w.c_str(), "dy=%d", &n) == 1) v->dy = n < -100 ? -100 : n > 100 ? 100 : n;
+        else if (sscanf(w.c_str(), "bright=%d", &n) == 1) v->bright = n < 5 ? 5 : n > 100 ? 100 : n;
     }
 }
 

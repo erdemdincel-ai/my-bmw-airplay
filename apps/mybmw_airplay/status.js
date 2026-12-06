@@ -55,7 +55,7 @@ function request(word, log) {
 
 const warned = {};
 function beat(file, name, on, log, view) {
-    const v = view ? ' zoom=' + (view.zoom | 0) + ' dx=' + (view.dx | 0) + ' dy=' + (view.dy | 0) : '';
+    const v = view ? ' zoom=' + (view.zoom | 0) + ' dx=' + (view.dx | 0) + ' dy=' + (view.dy | 0) + (view.bright !== undefined ? ' bright=' + (view.bright | 0) : '') : '';
     try { fs.writeFileSync(file, (on ? 'on ' : 'off ') + Date.now() + v + '\n'); warned[name] = false; return true; } catch (e) {
         if (log && !warned[name] && fs.existsSync(RUN)) { log.warn(name + ': ' + e.message); warned[name] = true; }
         return false;

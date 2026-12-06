@@ -41,7 +41,7 @@ Pas encore d'image sur l'écran central (ni la mire). Pas de son AirPlay.
 - **Étape B, pont vidéo** : « Mire de test sur l'écran central » (l'app écrit une vidéo I420 que
   le renderer dessine) et « Mire de test sur le HUD » (cluster-render). Vérifié avec le vrai
   renderer `mgu-render` en rejeu et avec le service cluster-render sur PC.
-- **Étape C, récepteur** (`native/airplayd`, 0.1.3) : écrit, compilé pour la tête, testé sur PC
+- **Étape C, récepteur** (`native/airplayd`, 0.1.4) : écrit, compilé pour la tête, testé sur PC
   (annonce mDNS, réponse AirPlay, image vers l'écran et le HUD, auto-test). **Expérimental** :
   le décodage GPU, le réseau de la voiture et l'échange FairPlay avec un vrai iPhone ne peuvent
   être vérifiés que dans la voiture.
@@ -60,17 +60,20 @@ Pas encore d'image sur l'écran central (ni la mire). Pas de son AirPlay.
 
 ## Tester dans la voiture (dans cet ordre)
 
-Voiture prête à rouler, à l'arrêt, levier en P. Ouvrir **My Bmw AirPlay**.
+Voiture prête à rouler, à l'arrêt, levier en P. Ouvrir **My Bmw AirPlay**. L'accueil n'a que
+« Afficher l'écran AirPlay », l'état et « Réglages et tests », où sont les mires, l'auto-test, le
+Diagnostic, la marche/arrêt du récepteur et tous les réglages (écrans de l'image, 2 au maximum
+parmi écran central, HUD et compteur ; taille, hauteur, côté ; luminosité du HUD).
 
 1. **Mire de l'écran central** : « Mire de test sur l'écran central » → barres de couleur animées.
    Vérifie le renderer (étape B).
 2. **Auto-test du récepteur** : « Auto-test du récepteur (sans iPhone) » → la mire
    « My Bmw AirPlay - auto-test » doit défiler. Vérifie le récepteur, le décodage par le GPU de la
    voiture et l'affichage, sans iPhone ni réseau. Le menu indique l'état et les images/s.
-3. **HUD** (facultatif) : réglages → « Aussi sur l'affichage tête haute », puis « Mire de test sur
+3. **HUD** (facultatif) : réglages → « Écrans de l'image » avec le HUD, puis « Mire de test sur
    le HUD », puis l'auto-test : l'image doit aussi apparaître dans le HUD, et disparaître en
    passant en D.
-4. **Compteur** (facultatif) : réglages → « Aussi sur le compteur », puis l'auto-test : l'image
+4. **Compteur** (facultatif) : réglages → « Écrans de l'image » avec le compteur, puis l'auto-test : l'image
    doit apparaître au centre du compteur (zone de la carte, sous les cadrans), à l'arrêt en P.
 5. **Cadrage** : réglages → taille, hauteur et côté de l'image, pour l'écran central, le HUD et
    le compteur (en %).

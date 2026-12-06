@@ -190,5 +190,18 @@
  "-45": "-45",
  "-50": "-50",
  "Picture shown": "Image affichée",
- "Sound": "Son"
+ "Sound": "Son",
+ "Settings and tests": "Réglages et tests",
+ "Where the picture shows (2 at most)": "Écrans de l'image (2 au maximum)",
+ "Centre screen": "Écran central",
+ "Head-up display": "Affichage tête haute",
+ "Instrument cluster": "Compteur",
+ "Centre screen + HUD": "Écran central + HUD",
+ "Centre screen + cluster": "Écran central + compteur",
+ "HUD + cluster": "HUD + compteur",
+ "HUD: brightness": "HUD : luminosité",
+ "The picture is on the displays chosen in the settings": "Image sur les écrans choisis dans les réglages",
+ "20 %": "20 %",
+ "30 %": "30 %",
+ "40 %": "40 %"
 }

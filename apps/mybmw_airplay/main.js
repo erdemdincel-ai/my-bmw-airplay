@@ -15,7 +15,7 @@
  *   DIAG  what to read out after a car test: receiver, network, renderer, video files, the
  *         receiver's newest log lines (diag.js).
  *
- * Head-up display (setting "hudMirror", off by default): the picture also on the HUD, only while
+ * Head-up display (setting "screens" naming it; the centre screen alone by default): the picture also on the HUD, only while
  * drive_gate.js allows it (a standstill held 3 s, in P, a live speed signal), as a video layer of
  * cluster-render (hud_video.js). The HUD test picture checks that path from the app; the
  * receiver is told twice a second whether it may use the HUD (status.js hud), and turns it off
@@ -63,22 +63,27 @@ mgu.run({
 
         // the HUD: wanted (setting) and allowed (standstill, P), checked every HUD_EVERY_MS, so a
         // speed above 0.5 km/h takes the picture off within half a second at the latest
+        // the displays the driver picked (setting "screens", two at most): centre, hud, cluster
+        const on_ = (which) => String(settings.get('screens') || 'center').split('_').indexOf(which) >= 0;
+
         // the driver's framing of each display (settings: size, height, sideways, in percent)
         function view(which) {
             const n = (k, d) => { const v = parseInt(settings.get(which + k), 10); return isNaN(v) ? d : v; };
-            return { zoom: n('Zoom', 100), dx: n('Right', 0), dy: -n('Up', 0) };
+            const v = { zoom: n('Zoom', 100), dx: n('Right', 0), dy: -n('Up', 0) };
+            if (which === 'hud') v.bright = n('Bright', 100);
+            return v;
         }
 
         // the instrument cluster: the same gate as the HUD (parked, in P)
         let clusterOn = null;
         function clusterTick() {
-            const want = settings.get('clusterMirror') === true;
+            const want = on_('cluster');
             const on = want && gate.hudAllowed();
             if (on !== clusterOn) { log.info('cluster ' + (on ? 'allowed' : 'off') + (want && !on ? ' (' + gate.why() + ')' : '')); clusterOn = on; }
             Status.cluster(on, log, view('cluster'));
         }
         function clusterLine() {
-            if (settings.get('clusterMirror') !== true) return '';
+            if (!on_('cluster')) return '';
             const c = st.cluster || {};
             if (!clusterOn) return t('Cluster') + ' : ' + t('held off') + ' (' + t(gate.why()) + ')';
             if (c.state === 'unavailable') return t('Cluster') + ' : ' + t('unavailable') + (c.error ? ' (' + t(c.error) + ')' : '');
@@ -88,7 +93,7 @@ mgu.run({
 
         let hudOn = null;
         function hudTick() {
-            const want = settings.get('hudMirror') === true;
+            const want = on_('hud');
             const on = want && gate.hudAllowed();
             if (on !== hudOn) { log.info('hud ' + (on ? 'allowed' : 'off') + (want && !on ? ' (' + gate.why() + ')' : '')); hudOn = on; }
             if (!want) hudTest = false;
@@ -100,7 +105,7 @@ mgu.run({
         setInterval(() => { hudTick(); clusterTick(); }, Status.HUD_EVERY_MS);
 
         function hudLine() {
-            if (settings.get('hudMirror') !== true) return '';
+            if (!on_('hud')) return '';
             const h = hud.info();
             if (!hudOn) return t('HUD') + ' : ' + t('held off') + ' (' + t(gate.why()) + ')';
             if (hudTest) {
@@ -141,10 +146,11 @@ mgu.run({
             ui.text('BTN_CENTER_TEST', t(centerTest ? 'Stop the centre screen test picture' : 'Centre screen test picture'));
         }
         menu();
-        setInterval(() => { if (ui.isVisible('MAIN')) menu(); }, 1000);
+        setInterval(() => { if (ui.isVisible('MAIN') || ui.isVisible('SETUP')) menu(); }, 1000);
         settings.onChange(() => menu());
 
         ui.onClick('BTN_SHOW', () => ui.open('VIEW'));
+        ui.onClick('BTN_SETUP', () => { menu(); ui.open('SETUP'); });
         ui.onClick('BTN_BACK_MENU', () => ui.open('MAIN'));
         ui.onClick('BTN_TOGGLE', () => {
             if (st.state === 'missing') { log.warn('toggle: no receiver tool installed'); return menu(); }
@@ -174,7 +180,7 @@ mgu.run({
             menu();
         });
         ui.onClick('BTN_HUD_TEST', () => {
-            if (settings.get('hudMirror') !== true) { log.info('hud test: the HUD setting is off'); hudTest = false; }
+            if (!on_('hud')) { log.info('hud test: the HUD setting is off'); hudTest = false; }
             else hudTest = !hudTest;
             log.info('hud test ' + (hudTest ? 'on' : 'off'));
             hudTick();
@@ -200,7 +206,7 @@ mgu.run({
             const cv = ctx.canvas(W, H).clear(th.bg);
             const cx = W / 2, now = (Date.now() - t0) / 1000;
             const bottom = H + (cv.extra || 0);
-            const live = !driving() && (center.running() ? center.path : st.state === 'streaming' ? (st.video || RECEIVER_VIDEO) : null);
+            const live = !driving() && (center.running() ? center.path : st.state === 'streaming' && (on_('center') || st.selftest) ? (st.video || RECEIVER_VIDEO) : null);
             if (live) {
                 // the picture: the renderer draws the newest frame of the file, fitted in, aspect kept,
                 // in the rect the driver's framing gives (size about the centre, then moved)
@@ -247,6 +253,7 @@ mgu.run({
             cv.text(TEXT[st.state] || st.state, cx, 340, 52, th.text, { align: 'center', font: 'bold' });
             let sub = '';
             if (st.state === 'waiting') sub = t('On the iPhone') + ' : ' + t('Screen Mirroring') + ' > ' + (st.name || 'My Bmw AirPlay');
+            else if (st.state === 'streaming' && !on_('center')) sub = t('The picture is on the displays chosen in the settings');
             else if (st.state === 'streaming' || st.state === 'connected') sub = (st.device || 'iPhone') + (st.width ? '  |  ' + st.width + ' x ' + st.height : '');
             else if (st.state === 'missing') sub = 'Install the receiver tool from the Store';
             else if (st.state === 'stopped') sub = 'Start it from the menu';

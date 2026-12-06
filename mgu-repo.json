@@ -34,7 +34,7 @@
     {
       "id": "mybmw-airplayd",
       "path": "native/airplayd/prebuilt",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "title": "Récepteur My Bmw AirPlay",
       "description": "Le récepteur AirPlay (recopie d'écran) de My Bmw AirPlay : il s'annonce sur le Wi-Fi de la voiture et décode l'image de l'iPhone sur le GPU pour l'écran central et, à l'arrêt, l'affichage tête haute. Installé avec l'app, qui le démarre et l'arrête.",
       "mguHmi": [
