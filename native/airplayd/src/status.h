@@ -23,6 +23,7 @@ struct Status {
     std::vector<std::string> log;          // the newest log lines, for the app's diagnostics
     std::vector<std::string> shm;
     std::vector<std::string> hotspot;      // the car's access points (netif.h hotspot_info)
+    std::vector<std::string> audio;        // netif.h audio_info
     std::string mdns;                      // mDNS questions seen and answered per interface
     std::vector<std::string> clients;      // devices seen on the Wi-Fi networks ("wlan_bridge 172.16.222.10")          // /dev/shm/mgu-video-* as this service sees them
     unsigned width = 0, height = 0;
@@ -31,6 +32,8 @@ struct Status {
     bool selftest = false;
     std::string hud_state = "off", hud_size, hud_error;
     double hud_fps = 0;
+    std::string cl_state = "off", cl_size, cl_error;   // the instrument cluster (cluster-render "map")
+    double cl_fps = 0;
 };
 
 std::string to_json(const Status &s, int64_t ts_ms);
@@ -40,6 +43,10 @@ bool write_file_atomic(const std::string &path, const std::string &text);
 std::string read_word(const std::string &path, std::string *rest = nullptr);
 /* The HUD heartbeat at path is "on" and at most max_age_ms old (now_ms: epoch). */
 bool hud_wanted(const std::string &path, int64_t now_ms, int64_t max_age_ms);
+/* The framing the app asks for in the same file: "on <ms> zoom=120 dx=0 dy=-10";
+ * absent words keep their defaults (100, 0, 0). */
+struct View;
+void heartbeat_view(const std::string &path, View *v);
 int64_t epoch_ms();
 /* Every /dev/shm/mgu-video-* file: "name WxH seq N uid U" (or what is wrong
  * with it), as a root service sees /dev/shm: an app's own file missing here

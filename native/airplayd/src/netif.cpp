@@ -451,4 +451,57 @@ std::vector<std::string> net_clients(const std::string &ifnames, const std::stri
     return out;
 }
 
+std::vector<std::string> audio_info(const std::string &proc)
+{
+    std::vector<std::string> out;
+    {
+        std::ifstream f(proc + "/asound/cards");
+        std::string line;
+        while (std::getline(f, line)) {
+            /* " 0 [Card           ]: driver - long name" */
+            size_t a = line.find_first_not_of(' ');
+            if (a == std::string::npos || !isdigit((unsigned char)line[a])) continue;
+            size_t c = line.find("]: ");
+            std::string name = c == std::string::npos ? line.substr(a) : line.substr(c + 3);
+            out.push_back("card " + line.substr(a, line.find(' ', a) - a) + " " + name.substr(0, 50));
+        }
+        if (!f.is_open()) out.push_back("no /proc/asound");
+    }
+    {
+        std::ifstream f(proc + "/asound/pcm");
+        std::string line;
+        int n = 0;
+        while (std::getline(f, line) && n < 12) {
+            /* "00-03: name : desc : playback 1 : capture 1" */
+            if (line.find("playback") == std::string::npos) continue;
+            size_t c = line.find(": ");
+            size_t d = c == std::string::npos ? std::string::npos : line.find(" :", c + 2);
+            std::string id = line.substr(0, line.find(':'));
+            std::string name = c == std::string::npos ? "" : line.substr(c + 2, d == std::string::npos ? 30 : d - c - 2);
+            out.push_back("pcm " + id + " " + name.substr(0, 30));
+            n++;
+        }
+    }
+    DIR *dir = opendir(proc.c_str());
+    if (dir) {
+        static const char *keys[] = {"pulse", "pipewire", "audio", "Audio", "jack", "alsa", "sound", "Sound", "amp"};
+        struct dirent *e;
+        int n = 0;
+        while ((e = readdir(dir)) && n < 10) {
+            if (!isdigit((unsigned char)e->d_name[0])) continue;
+            std::ifstream c(proc + "/" + e->d_name + "/comm");
+            std::string comm;
+            if (!c || !std::getline(c, comm)) continue;
+            for (const char *k : keys)
+                if (comm.find(k) != std::string::npos) {
+                    out.push_back("proc " + comm + "[" + e->d_name + "]");
+                    n++;
+                    break;
+                }
+        }
+        closedir(dir);
+    }
+    return out;
+}
+
 }  // namespace apd

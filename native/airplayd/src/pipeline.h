@@ -50,7 +50,7 @@ public:
     bool latest(std::vector<uint8_t> *atlas, uint32_t *w, uint32_t *h, uint64_t *seq) const;
     /* Keep the newest picture for latest() (copying it costs; only while the
      * HUD shows it). */
-    void keep_latest(bool on) { keep_ = on; }
+    void keep_latest(bool on) { keep_ += on ? 1 : -1; }   // counted: one per display feed
 
     static const size_t kMaxQueue = 90;   // 3 s at 30 fps: past it, the queue is dropped
 
@@ -63,7 +63,7 @@ private:
     std::condition_variable cv_;
     std::deque<std::vector<uint8_t>> q_;
     bool stop_ = false, end_ = false;
-    std::atomic<bool> keep_{false};
+    std::atomic<int> keep_{0};
     VideoOut out_;
     Stats st_;
     int64_t fps_at_ = 0;

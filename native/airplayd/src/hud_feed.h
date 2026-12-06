@@ -16,6 +16,8 @@
 #include <string>
 #include <thread>
 
+#include "atlas_ops.h"
+
 namespace apd {
 
 class Pipeline;
@@ -30,18 +32,27 @@ public:
     static const int kHeartbeatMs = 1500;
     static const unsigned kMaxFps = 12;   // the HUD's share of the cluster upload
 
-    HudFeed(Pipeline *p, const std::string &socket_path) : p_(p), socket_(socket_path) {}
+    /* target: cluster-render's "hud", or "map" (the instrument cluster's
+     * centre, 1088x480 on iDrive 7) or "panel" (the whole cluster). */
+    HudFeed(Pipeline *p, const std::string &socket_path, const std::string &target = "hud")
+        : p_(p), socket_(socket_path), target_(target) {}
     ~HudFeed() { stop(); }
     void start();
     void stop();
     void want(bool on) { want_ = on; }
+    void view(const View &v)
+    {
+        std::lock_guard<std::mutex> l(mu_);
+        view_ = v;
+    }
     Info info() const;
 
 private:
     void run();
     void set(const std::string &state, const std::string &err);
     Pipeline *p_;
-    std::string socket_;
+    std::string socket_, target_;
+    View view_;
     std::thread th_;
     std::atomic<bool> stop_{false}, want_{false};
     mutable std::mutex mu_;

@@ -168,19 +168,25 @@ try:
     check(s['hud']['state'] in ('starting', 'on', 'unavailable'), 'HUD heartbeat -> the HUD client starts (%s)' % s['hud'])
     end = time.time() + 7
     while time.time() < end:
-        with open(os.path.join(RUN, 'hud'), 'w') as f:
-            f.write('on %d\n' % int(time.time() * 1000))
+        # the HUD zoomed and moved, and the instrument cluster too (cluster-render's "map")
+        for name, extra in (('hud', ' zoom=150 dx=0 dy=-10'), ('cluster', ' zoom=100 dx=5 dy=0')):
+            with open(os.path.join(RUN, name), 'w') as f:
+                f.write('on %d%s\n' % (int(time.time() * 1000), extra))
         time.sleep(0.4)
     s = status()
     if CR:
         check(s['hud']['state'] == 'on' and s['hud']['size'] == '800x480', 'HUD on, 800x480 (%s)' % s['hud'])
         check(s['hud']['fps'] >= 5, 'HUD fed at its rate (%s fps)' % s['hud']['fps'])
+        check(s['cluster']['state'] == 'on' and s['cluster']['size'] == '1088x480', 'cluster on, 1088x480 (%s)' % s['cluster'])
     else:
         check(s['hud']['state'] == 'unavailable' and 'cluster-render' in s['hud'].get('error', ''),
               'no cluster-render -> HUD unavailable (%s)' % s['hud'])
+        check(s['cluster']['state'] == 'unavailable' and 'cluster-render' in s['cluster'].get('error', ''),
+              'no cluster-render -> cluster unavailable (%s)' % s['cluster'])
     time.sleep(2)   # heartbeat stopped: off after 1.5 s
     s = status()
     check(s['hud']['state'] == 'off', 'no heartbeat for 2 s -> HUD off (%s)' % s['hud'])
+    check(s['cluster']['state'] == 'off', 'no heartbeat for 2 s -> cluster off (%s)' % s['cluster'])
 
     control('stop')
     s = wait_for(lambda s: s.get('state') == 'stopped', 5)

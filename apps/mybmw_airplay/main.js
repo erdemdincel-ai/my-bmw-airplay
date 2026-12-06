@@ -63,17 +63,41 @@ mgu.run({
 
         // the HUD: wanted (setting) and allowed (standstill, P), checked every HUD_EVERY_MS, so a
         // speed above 0.5 km/h takes the picture off within half a second at the latest
+        // the driver's framing of each display (settings: size, height, sideways, in percent)
+        function view(which) {
+            const n = (k, d) => { const v = parseInt(settings.get(which + k), 10); return isNaN(v) ? d : v; };
+            return { zoom: n('Zoom', 100), dx: n('Right', 0), dy: -n('Up', 0) };
+        }
+
+        // the instrument cluster: the same gate as the HUD (parked, in P)
+        let clusterOn = null;
+        function clusterTick() {
+            const want = settings.get('clusterMirror') === true;
+            const on = want && gate.hudAllowed();
+            if (on !== clusterOn) { log.info('cluster ' + (on ? 'allowed' : 'off') + (want && !on ? ' (' + gate.why() + ')' : '')); clusterOn = on; }
+            Status.cluster(on, log, view('cluster'));
+        }
+        function clusterLine() {
+            if (settings.get('clusterMirror') !== true) return '';
+            const c = st.cluster || {};
+            if (!clusterOn) return t('Cluster') + ' : ' + t('held off') + ' (' + t(gate.why()) + ')';
+            if (c.state === 'unavailable') return t('Cluster') + ' : ' + t('unavailable') + (c.error ? ' (' + t(c.error) + ')' : '');
+            if (c.state === 'on') return t('Cluster') + ' : ' + t('iPhone picture') + ' ' + c.size + ', ' + c.fps + ' ' + t('frames/s');
+            return t('Cluster') + ' : ' + t('ready');
+        }
+
         let hudOn = null;
         function hudTick() {
             const want = settings.get('hudMirror') === true;
             const on = want && gate.hudAllowed();
             if (on !== hudOn) { log.info('hud ' + (on ? 'allowed' : 'off') + (want && !on ? ' (' + gate.why() + ')' : '')); hudOn = on; }
             if (!want) hudTest = false;
-            Status.hud(on && !hudTest, log);                 // the receiver's picture (stage C)
+            Status.hud(on && !hudTest, log, view('hud'));    // the receiver's picture (stage C)
             hud.update(on, hudTest ? 'test' : null);         // the test picture, from the app
         }
         hudTick();
-        setInterval(hudTick, Status.HUD_EVERY_MS);
+        clusterTick();
+        setInterval(() => { hudTick(); clusterTick(); }, Status.HUD_EVERY_MS);
 
         function hudLine() {
             if (settings.get('hudMirror') !== true) return '';
@@ -110,6 +134,7 @@ mgu.run({
             ui.text('MENU_NAME', st.name ? t('On the iPhone') + ' : ' + t('Screen Mirroring') + ' > ' + st.name : '');
             ui.text('MENU_NET', netLine());
             ui.text('MENU_HUD', hudLine());
+            ui.text('MENU_CLUSTER', clusterLine());
             ui.text('BTN_SELFTEST', t(st.selftest ? 'Stop the self-test' : 'Receiver self-test (no iPhone)'));
             ui.text('BTN_TOGGLE', t(running() ? 'Stop receiver' : 'Start receiver'));
             ui.text('BTN_HUD_TEST', t(hudTest ? 'Stop the HUD test picture' : 'HUD test picture'));
@@ -128,7 +153,7 @@ mgu.run({
         });
         // diagnostics: refreshed every second while shown, and written to the log when opened
         function diag(toLog) {
-            const lines = Diag.lines({ st, gpu: ctx.gpuInfo ? ctx.gpuInfo() : null, center, t, appVersion: ctx.spec && ctx.spec.version });
+            const lines = Diag.lines({ st, gpu: ctx.gpuInfo ? ctx.gpuInfo() : null, center, live: liveSnap, t, appVersion: ctx.spec && ctx.spec.version });
             lines.forEach((l, i) => { if (i < Diag.ROWS) ui.text('DIAG_' + (i + 1), l); });
             for (let i = lines.length; i < Diag.ROWS; i++) ui.text('DIAG_' + (i + 1), '');
             if (toLog) lines.forEach((l) => log.info('diag: ' + l));
@@ -159,6 +184,7 @@ mgu.run({
 
         // the waiting screen, or the iPhone's picture from the receiver's video file
         const t0 = Date.now();
+        let liveFile = null, liveSince = 0, liveSnap = null;
         // the test picture runs only while the AirPlay screen is shown and the car is parked
         setInterval(() => {
             center.run(centerTest && ui.isVisible('VIEW') && !driving());
@@ -176,13 +202,32 @@ mgu.run({
             const bottom = H + (cv.extra || 0);
             const live = !driving() && (center.running() ? center.path : st.state === 'streaming' ? (st.video || RECEIVER_VIDEO) : null);
             if (live) {
-                // the picture: the renderer draws the newest frame of the file, fitted in, aspect kept
+                // the picture: the renderer draws the newest frame of the file, fitted in, aspect kept,
+                // in the rect the driver's framing gives (size about the centre, then moved)
                 setVideo(VIDEO_ID, live);
+                if (live !== liveFile) { liveFile = live; liveSince = Date.now(); }
+                // for the diagnostics: the picture's file and the renderer, as they were while it showed
+                if (!liveSnap || Date.now() - liveSnap.at > 1000) {
+                    const g = ctx.gpuInfo ? ctx.gpuInfo() : null;
+                    liveSnap = { at: Date.now(), file: live, head: Diag.videoFile(live),
+                        gpu: g ? { onScreen: g.onScreen, front: g.front, lastError: g.lastError, errors: g.errors, fps: g.fps, videos: g.videos } : null };
+                }
                 cv.fillRect(0, 0, W, bottom, '#000000');
-                cv.video(VIDEO_ID, 0, 0, W, bottom, 0);
+                const v = view('center'), z = v.zoom / 100;
+                const vw = Math.round(W * z), vh = Math.round(bottom * z);
+                cv.video(VIDEO_ID, Math.round((W - vw) / 2 + W * v.dx / 100), Math.round((bottom - vh) / 2 + bottom * v.dy / 100), vw, vh, 0);
                 if (!cv.videos) cv.text('The picture shows with the GPU renderer only', cx, 260, 28, th.dim, { align: 'center', font: 'label' });
+                // the first 20 s: what the renderer says about the picture, to photograph if it stays black
+                if (Date.now() - liveSince < 20000) {
+                    const g = ctx.gpuInfo ? ctx.gpuInfo() : null;
+                    const line = t('Video file') + ' : ' + Diag.videoFile(live) + '  |  ' + t('Renderer error') + ' : ' +
+                        (g && g.lastError ? g.lastError : t('none')) + (g && g.fps !== null ? '  |  ' + g.fps + ' ' + t('frames/s') : '');
+                    cv.fillRect(0, bottom - 44, W, 44, '#000000');
+                    cv.text(line.slice(0, 150), 20, bottom - 14, 22, th.dim, { font: 'label', literal: true });
+                }
                 return ui.image('VIEW_GFX', cv);
             }
+            liveFile = null;
             if (driving()) {
                 cv.text('Parked only', cx, 250, 56, th.warn, { align: 'center', font: 'bold' });
                 cv.text('The picture comes back when the car stops', cx, 310, 28, th.dim, { align: 'center', font: 'label' });
@@ -209,6 +254,8 @@ mgu.run({
             if (sub) cv.text(sub, cx, 395, 28, th.dim, { align: 'center', font: 'label' });
             const hl = hudLine();
             if (hl) cv.text(hl, cx, 450, 24, hudOn ? th.accent : th.dim, { align: 'center', font: 'label' });
+            const cl = clusterLine();
+            if (cl) cv.text(cl, cx, 484, 24, clusterOn ? th.accent : th.dim, { align: 'center', font: 'label' });
             if (st.demo) cv.text('DEMO', W - 30, 40, 22, th.dim, { align: 'right', font: 'bold' });
             return ui.image('VIEW_GFX', cv);
         });

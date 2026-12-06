@@ -57,7 +57,7 @@ void HudFeed::set(const std::string &state, const std::string &err)
 {
     std::lock_guard<std::mutex> l(mu_);
     if (info_.state != state || info_.error != err)
-        cld::log('I', "hud: %s%s%s", state.c_str(), err.empty() ? "" : " - ", err.c_str());
+        cld::log('I', "%s: %s%s%s", target_.c_str(), state.c_str(), err.empty() ? "" : " - ", err.c_str());
     info_.state = state;
     info_.error = err;
     if (state != "on") info_.fps = 0;
@@ -86,13 +86,14 @@ void HudFeed::run()
             continue;
         }
         if (!c) {
-            c.reset(new cr::Client("mybmw-airplay", socket_));
-            c->on_layer = [&refused](uint32_t, const std::string &state, const std::string &why) {
-                cld::log('I', "hud: layer %s%s%s", state.c_str(), why.empty() ? "" : " - ", why.c_str());
+            c.reset(new cr::Client(target_ == "hud" ? "mybmw-airplay" : "mybmw-airplay-" + target_, socket_));
+            std::string tg = target_;
+            c->on_layer = [&refused, tg](uint32_t, const std::string &state, const std::string &why) {
+                cld::log('I', "%s: layer %s%s%s", tg.c_str(), state.c_str(), why.empty() ? "" : " - ", why.c_str());
                 if (state == "refused" || state == "error") refused = why.empty() ? state : why;
             };
-            c->on_error = [](const std::string &op, uint32_t r, const std::string &why) {
-                cld::log('W', "hud: %s %u: %s", op.c_str(), r, why.c_str());
+            c->on_error = [tg](const std::string &op, uint32_t r, const std::string &why) {
+                cld::log('W', "%s: %s %u: %s", tg.c_str(), op.c_str(), r, why.c_str());
             };
             ref = 0;
             refused.clear();
@@ -111,12 +112,12 @@ void HudFeed::run()
             continue;
         }
         if (!ref) {
-            if (!parse_target(c->targets, "hud", &tw, &th)) {
-                set("unavailable", "no HUD on this car");
+            if (!parse_target(c->targets, target_, &tw, &th)) {
+                set("unavailable", target_ == "hud" ? "no HUD on this car" : "no such cluster target");
                 continue;
             }
             cr::LayerOptions lo;
-            lo.target = "hud";
+            lo.target = target_;
             lo.klass = "content";
             cr::VideoOptions vo;
             vo.w = tw;
@@ -134,7 +135,12 @@ void HudFeed::run()
         }
         if (now - last_send < int64_t(1000 / kMaxFps)) continue;
         if (!p_->latest(&src, &sw, &sh, &seq)) continue;
-        atlas_fit(src.data(), sw, sh, &out, tw, th);
+        View v;
+        {
+            std::lock_guard<std::mutex> l(mu_);
+            v = view_;
+        }
+        atlas_fit_view(src.data(), sw, sh, &out, tw, th, v);
         if (out.size() != c->frame_bytes(ref)) continue;
         if (c->frame(ref, &out, ++id)) {
             sent++;

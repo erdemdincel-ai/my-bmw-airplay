@@ -109,7 +109,7 @@ void Pipeline::picture(const uint8_t *atlas, uint32_t w, uint32_t h)
         fps_n_ = 0;
         fps_at_ = now;
     }
-    if (keep_.load()) {
+    if (keep_.load() > 0) {
         latest_.assign(atlas, atlas + size_t(w) * (h + h / 2));
         lw_ = w;
         lh_ = h;

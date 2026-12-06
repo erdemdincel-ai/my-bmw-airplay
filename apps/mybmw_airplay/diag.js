@@ -39,7 +39,7 @@ function wrap(s) {
     return out;
 }
 
-function lines({ st, gpu, center, t, appVersion }) {
+function lines({ st, gpu, center, live, t, appVersion }) {
     const out = [];
     const add = (s) => { wrap(String(s)).forEach((l) => out.push(l)); };
     const yes = (v) => (v ? t('yes') : t('no'));
@@ -64,6 +64,15 @@ function lines({ st, gpu, center, t, appVersion }) {
         add(t('Renderer error') + ' : ' + (gpu.lastError ? gpu.lastError + ' (x' + gpu.errors + ')' : t('none')));
         add(t('Videos named') + ' : ' + (gpu.videos.length ? gpu.videos.map((v) => v[0] + ' ' + v[1]).join(', ') : t('none')));
     }
+    // the picture on the AirPlay screen (iPhone or test): the renderer as it was while it showed
+    if (live) {
+        const g = live.gpu || {};
+        add(t('Picture shown') + ' : ' + live.file.replace('/dev/shm/', '') + ' ' + live.head + ', ' + t('on screen') + ' ' +
+            (g.onScreen === null || g.onScreen === undefined ? '?' : yes(g.onScreen)) + ', ' + t('in front') + ' ' +
+            (g.front === null || g.front === undefined ? '?' : yes(g.front)) + (g.fps !== null && g.fps !== undefined ? ', ' + g.fps + ' ' + t('frames/s') : '') +
+            ', ' + t('Renderer error') + ' : ' + (g.lastError ? g.lastError + ' (x' + g.errors + ')' : t('none')) +
+            ' (' + Math.round((Date.now() - live.at) / 1000) + ' s)');
+    }
     // the centre test picture runs only on the AirPlay screen: what was seen while it last ran
     const uid = typeof process.getuid === 'function' ? process.getuid() : '?';
     const snap = center.snap;
@@ -73,6 +82,10 @@ function lines({ st, gpu, center, t, appVersion }) {
         add('/dev/shm (' + t('receiver') + ') : ' + ((st.shm || []).join(', ') || t('none')));
         const h = st.hud || {};
         add(t('HUD') + ' : ' + (h.state || '?') + (h.size ? ' ' + h.size : '') + (h.fps ? ', ' + h.fps + ' ' + t('frames/s') : '') + (h.error ? ' (' + h.error + ')' : ''));
+        const c = st.cluster || {};
+        add(t('Cluster') + ' : ' + (c.state || '?') + (c.size ? ' ' + c.size : '') + (c.fps ? ', ' + c.fps + ' ' + t('frames/s') : '') + (c.error ? ' (' + c.error + ')' : ''));
+        // what the head unit has for sound (AirPlay audio is the next step)
+        add(t('Sound') + ' : ' + ((st.audio || []).join(', ') || '?'));
         add(t('Receiver log') + ' :');
         const room = ROWS - out.length;
         const tail = [];

@@ -19,6 +19,14 @@ void atlas_to_i420(const uint8_t *src, uint32_t w, uint32_t h, uint8_t *dst);
  * centred, the rest black; each output sample the average of the 2x2
  * source samples nearest its centre. All sizes even. */
 void atlas_fit(const uint8_t *src, uint32_t sw, uint32_t sh, std::vector<uint8_t> *dst, uint32_t dw, uint32_t dh);
+/* The driver's framing (the app's settings): atlas_fit's rect zoomed by zoom
+ * percent about its centre, then moved by dx, dy percent of dw, dh (right,
+ * down); what falls outside dw x dh is cut. 100, 0, 0: atlas_fit. */
+struct View {
+    int zoom = 100, dx = 0, dy = 0;
+};
+void atlas_fit_view(const uint8_t *src, uint32_t sw, uint32_t sh, std::vector<uint8_t> *dst, uint32_t dw, uint32_t dh,
+                    const View &v);
 
 /* A test picture: colour bars and a white box at position t (0..1). */
 void atlas_test(std::vector<uint8_t> *dst, uint32_t w, uint32_t h, double t);

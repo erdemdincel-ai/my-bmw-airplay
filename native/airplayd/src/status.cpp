@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "status.h"
+#include "atlas_ops.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -66,12 +67,16 @@ std::string to_json(const Status &s, int64_t ts)
     if (!s.mdns.empty()) o << "],\"mdns\":" << q(s.mdns) << ",\"hotspot\":[";
     else o << "],\"hotspot\":[";
     for (size_t i = 0; i < s.hotspot.size(); i++) o << (i ? "," : "") << q(s.hotspot[i]);
+    o << "],\"audio\":[";
+    for (size_t i = 0; i < s.audio.size(); i++) o << (i ? "," : "") << q(s.audio[i]);
     o << "],\"clients\":[";
     for (size_t i = 0; i < s.clients.size(); i++) o << (i ? "," : "") << q(s.clients[i]);
     o << "],\"shm\":[";
     for (size_t i = 0; i < s.shm.size(); i++) o << (i ? "," : "") << q(s.shm[i]);
     o << "],\"hud\":{\"state\":" << q(s.hud_state) << ",\"size\":" << q(s.hud_size) << ",\"fps\":" << num(s.hud_fps);
     if (!s.hud_error.empty()) o << ",\"error\":" << q(s.hud_error);
+    o << "},\"cluster\":{\"state\":" << q(s.cl_state) << ",\"size\":" << q(s.cl_size) << ",\"fps\":" << num(s.cl_fps);
+    if (!s.cl_error.empty()) o << ",\"error\":" << q(s.cl_error);
     o << "},\"version\":" << q(s.version) << ",\"ts\":" << ts << "}\n";
     return o.str();
 }
@@ -127,6 +132,26 @@ bool hud_wanted(const std::string &path, int64_t now, int64_t max_age)
     if (!end || *end || ts.empty()) return false;
     int64_t age = now - (int64_t)t;
     return age >= -max_age && age <= max_age;
+}
+
+void heartbeat_view(const std::string &path, View *v)
+{
+    *v = View();
+    int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return;
+    char buf[256];
+    ssize_t n = read(fd, buf, sizeof buf - 1);
+    close(fd);
+    if (n <= 0) return;
+    buf[n] = 0;
+    std::istringstream in(buf);
+    std::string w;
+    while (in >> w) {
+        int n = 0;
+        if (sscanf(w.c_str(), "zoom=%d", &n) == 1) v->zoom = n < 10 ? 10 : n > 400 ? 400 : n;
+        else if (sscanf(w.c_str(), "dx=%d", &n) == 1) v->dx = n < -100 ? -100 : n > 100 ? 100 : n;
+        else if (sscanf(w.c_str(), "dy=%d", &n) == 1) v->dy = n < -100 ? -100 : n > 100 ? 100 : n;
+    }
 }
 
 std::vector<std::string> shm_videos(const std::string &dir)

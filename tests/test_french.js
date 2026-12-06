@@ -17,7 +17,11 @@ const HMI_ONLY = new Set(['Show AirPlay screen', 'Start receiver', 'Stop receive
     'Diagnostics', 'Receiver', 'receiver', 'Detail', 'Interfaces', 'Ports in use', 'Renderer', 'none (software drawing)',
     'old dialect', 'not connected', 'on screen', 'in front', 'Renderer error', 'Videos named', 'Test picture file', 'app',
     'last run', 'not run yet', 'yes', 'no', 'Receiver log', 'absent', 'not a regular file', 'no video header',
-    'Car hotspot', 'On the Wi-Fi', 'nobody', 'AirPlay searches (received/answered)']);
+    'Car hotspot', 'On the Wi-Fi', 'nobody', 'AirPlay searches (received/answered)',
+    // settings (HMI lists)
+    'Also on the instrument cluster (stopped, in P)', 'Centre screen: size', 'Centre screen: height (+ up, - down)',
+    'Centre screen: sideways (+ right, - left)', 'HUD: size', 'HUD: height (+ up, - down)', 'HUD: sideways (+ right, - left)',
+    'Cluster: size', 'Cluster: height (+ up, - down)', 'Cluster: sideways (+ right, - left)', 'Picture shown', 'Sound']);
 
 // the letters of every family and size of the atlases the French package draws with
 const letters = {};

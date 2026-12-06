@@ -169,15 +169,18 @@ int main(int argc, char **argv)
         return 1;
     }
     const std::string status_path = a.run_dir + "/status.json", control = a.run_dir + "/control",
-                      hud_path = a.run_dir + "/hud";
+                      hud_path = a.run_dir + "/hud", cluster_path = a.run_dir + "/cluster";
 
     apd::Pipeline pipe;
     apd::Receiver rx;
     SelfTest selftest;
     apd::HudFeed hud(&pipe, a.cr_socket.empty() ? cr::kDefaultSocket : a.cr_socket);
+    /* the instrument cluster: the map area under the gauges (cluster-render "map") */
+    apd::HudFeed cluster(&pipe, a.cr_socket.empty() ? cr::kDefaultSocket : a.cr_socket, "map");
     rx.on_video = [&pipe](const uint8_t *d, size_t n) { pipe.push(d, n); };
     rx.on_video_end = [&pipe] { pipe.end(); };
     hud.start();
+    cluster.start();
 
     apd::Status st;
     st.name = a.name;
@@ -193,6 +196,7 @@ int main(int argc, char **argv)
         rx.stop();
         pipe.stop();
         hud.want(false);
+        cluster.want(false);
         mode = "stop";
     };
 
@@ -242,6 +246,10 @@ int main(int argc, char **argv)
                         cld::log('I', "hotspot: %s", (p == std::string::npos ? h : h.substr(0, p)).c_str());
                     }
                 st.hotspot = hs;
+                if (st.audio.empty()) {
+                    st.audio = apd::audio_info();
+                    for (const std::string &x : st.audio) cld::log('I', "audio: %s", x.c_str());
+                }
                 next_net = now + 5000;
             }
         }
@@ -387,6 +395,22 @@ int main(int argc, char **argv)
 
         /* the HUD: only on the app's fresh heartbeat, and only with a picture */
         bool hud_on = fresh && apd::hud_wanted(hud_path, apd::epoch_ms(), apd::HudFeed::kHeartbeatMs);
+        int64_t now_epoch = apd::epoch_ms();
+        bool cl_on = fresh && apd::hud_wanted(cluster_path, now_epoch, apd::HudFeed::kHeartbeatMs);
+        if (tick) {
+            /* the driver's framing, from the app's settings */
+            apd::View v;
+            apd::heartbeat_view(hud_path, &v);
+            hud.view(v);
+            apd::heartbeat_view(cluster_path, &v);
+            cluster.view(v);
+        }
+        cluster.want(cl_on);
+        apd::HudFeed::Info ci = cluster.info();
+        st.cl_state = ci.state;
+        st.cl_size = ci.size;
+        st.cl_fps = ci.fps;
+        st.cl_error = ci.error;
         hud.want(hud_on);
         apd::HudFeed::Info hi = hud.info();
         st.hud_state = hi.state;
@@ -398,7 +422,7 @@ int main(int argc, char **argv)
          * (the counters and rates ride along) */
         apd::Status key = st;
         key.frames = key.dropped = key.corrupted = 0;
-        key.fps = key.hud_fps = 0;
+        key.fps = key.hud_fps = key.cl_fps = 0;
         key.log.clear();
         key.shm.clear();
         std::string json = apd::to_json(key, 0);
@@ -413,6 +437,8 @@ int main(int argc, char **argv)
 
     cld::log('I', "stopping");
     hud.want(false);
+    cluster.want(false);
+    cluster.stop();
     hud.stop();
     stop_all();
     if (a.firewall) apd::firewall_close();

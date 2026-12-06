@@ -74,6 +74,11 @@ std::vector<std::string> hotspot_info(const std::string &proc = "/proc");
  * separated), from the ARP table: "wlan_bridge 172.16.222.10", ... */
 std::vector<std::string> net_clients(const std::string &ifnames, const std::string &arp = "/proc/net/arp");
 
+/* What the head unit has for sound, for the next step (AirPlay audio): ALSA
+ * cards and playback devices (/proc/asound) and sound daemons running
+ * ("proc pulseaudio[812]"). */
+std::vector<std::string> audio_info(const std::string &proc = "/proc");
+
 }  // namespace apd
 
 #endif

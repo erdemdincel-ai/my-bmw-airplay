@@ -66,6 +66,59 @@ void atlas_fit(const uint8_t *src, uint32_t sw, uint32_t sh, std::vector<uint8_t
     scale_plane(suv + sw / 2, sw / 2, sh / 2, sw, duv + dw / 2, dw, rx / 2, ry / 2, rw / 2, rh / 2);
 }
 
+/* src scaled into the rect (vx, vy, vw, vh) of dst (dw x dh), which may stick
+ * out of dst: only the part inside is drawn. */
+static void scale_plane_clip(const uint8_t *src, uint32_t sw, uint32_t sh, size_t ss, uint8_t *dst, uint32_t dw,
+                             uint32_t dh, size_t ds, int64_t vx, int64_t vy, int64_t vw, int64_t vh)
+{
+    if (vw <= 0 || vh <= 0 || !sw || !sh) return;
+    int64_t x0 = vx < 0 ? 0 : vx, y0 = vy < 0 ? 0 : vy;
+    int64_t x1 = vx + vw > dw ? dw : vx + vw, y1 = vy + vh > dh ? dh : vy + vh;
+    if (x0 >= x1 || y0 >= y1) return;
+    std::vector<uint32_t> xs(size_t(x1 - x0));
+    for (int64_t x = x0; x < x1; x++) {
+        uint32_t sx = uint32_t((uint64_t(2 * (x - vx) + 1) * sw) / uint64_t(2 * vw));
+        xs[size_t(x - x0)] = sx + 1 < sw ? sx : (sw > 1 ? sw - 2 : 0);
+    }
+    for (int64_t y = y0; y < y1; y++) {
+        uint32_t sy = uint32_t((uint64_t(2 * (y - vy) + 1) * sh) / uint64_t(2 * vh));
+        if (sy + 1 >= sh) sy = sh > 1 ? sh - 2 : 0;
+        const uint8_t *r0 = src + size_t(sy) * ss, *r1 = sh > 1 ? r0 + ss : r0;
+        uint8_t *out = dst + size_t(y) * ds;
+        for (int64_t x = x0; x < x1; x++) {
+            uint32_t sx = xs[size_t(x - x0)], sx1 = sw > 1 ? sx + 1 : sx;
+            out[x] = uint8_t((r0[sx] + r0[sx1] + r1[sx] + r1[sx1] + 2) >> 2);
+        }
+    }
+}
+
+void atlas_fit_view(const uint8_t *src, uint32_t sw, uint32_t sh, std::vector<uint8_t> *dst, uint32_t dw, uint32_t dh,
+                    const View &v)
+{
+    if (v.zoom == 100 && !v.dx && !v.dy) return atlas_fit(src, sw, sh, dst, dw, dh);
+    dst->resize(atlas_bytes(dw, dh));
+    uint8_t *d = dst->data();
+    size_t dys = size_t(dw) * dh;
+    memset(d, 16, dys);
+    memset(d + dys, 128, dst->size() - dys);
+    if (!sw || !sh) return;
+    int zoom = v.zoom < 10 ? 10 : v.zoom > 400 ? 400 : v.zoom;
+    int64_t rw = dw, rh = int64_t(uint64_t(dw) * sh / sw);
+    if (rh > dh) {
+        rh = dh;
+        rw = int64_t(uint64_t(dh) * sw / sh);
+    }
+    rw = (rw * zoom / 100) & ~int64_t(1);
+    rh = (rh * zoom / 100) & ~int64_t(1);
+    int64_t rx = ((int64_t(dw) - rw) / 2 + int64_t(dw) * v.dx / 100) & ~int64_t(1);
+    int64_t ry = ((int64_t(dh) - rh) / 2 + int64_t(dh) * v.dy / 100) & ~int64_t(1);
+    scale_plane_clip(src, sw, sh, sw, d, dw, dh, dw, rx, ry, rw, rh);
+    const uint8_t *suv = src + size_t(sw) * sh;
+    uint8_t *duv = d + dys;
+    scale_plane_clip(suv, sw / 2, sh / 2, sw, duv, dw / 2, dh / 2, dw, rx / 2, ry / 2, rw / 2, rh / 2);
+    scale_plane_clip(suv + sw / 2, sw / 2, sh / 2, sw, duv + dw / 2, dw / 2, dh / 2, dw, rx / 2, ry / 2, rw / 2, rh / 2);
+}
+
 void atlas_test(std::vector<uint8_t> *dst, uint32_t w, uint32_t h, double t)
 {
     /* BT.709 limited: white, yellow, cyan, green, magenta, red, blue, black */

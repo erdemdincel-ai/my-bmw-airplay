@@ -209,6 +209,43 @@ static void put(const std::string &p, const std::string &text)
     f << text;
 }
 
+static void test_view()
+{
+    /* a 64x32 source, left half Y 50, right half Y 200, into 64x32 */
+    std::vector<uint8_t> src(apd::atlas_bytes(64, 32), 128), out, plain;
+    for (int y = 0; y < 32; y++)
+        for (int x = 0; x < 64; x++) src[y * 64 + x] = x < 32 ? 50 : 200;
+    apd::View v;
+    apd::atlas_fit_view(src.data(), 64, 32, &out, 64, 32, v);
+    apd::atlas_fit(src.data(), 64, 32, &plain, 64, 32);
+    CHECK(out == plain);   // 100 %, no move: atlas_fit
+    v.zoom = 200;          // twice the size: the centre column at 32 still splits the halves, the edges cut
+    apd::atlas_fit_view(src.data(), 64, 32, &out, 64, 32, v);
+    CHECK(out[16 * 64 + 2] == 50 && out[16 * 64 + 61] == 200 && out[16 * 64 + 20] == 50 && out[16 * 64 + 44] == 200);
+    v.zoom = 50;           // half: black (16) around
+    apd::atlas_fit_view(src.data(), 64, 32, &out, 64, 32, v);
+    CHECK(out[2 * 64 + 2] == 16 && out[16 * 64 + 20] == 50 && out[16 * 64 + 44] == 200);
+    v.zoom = 100;
+    v.dx = 25;             // moved right by a quarter: the left 16 columns black, the split at 48
+    apd::atlas_fit_view(src.data(), 64, 32, &out, 64, 32, v);
+    CHECK(out[16 * 64 + 8] == 16 && out[16 * 64 + 40] == 50 && out[16 * 64 + 52] == 200);
+    v.dx = 0;
+    v.dy = -50;            // up by half: the bottom half black
+    apd::atlas_fit_view(src.data(), 64, 32, &out, 64, 32, v);
+    CHECK(out[4 * 64 + 8] == 50 && out[24 * 64 + 8] == 16);
+
+    /* the app's heartbeat carries the framing */
+    {
+        std::ofstream f("/tmp/apd-unit-hb");
+        f << "on 1700000000000 zoom=150 dx=-10 dy=999\n";
+    }
+    apd::View hv;
+    apd::heartbeat_view("/tmp/apd-unit-hb", &hv);
+    CHECK(hv.zoom == 150 && hv.dx == -10 && hv.dy == 100);
+    apd::heartbeat_view("/tmp/apd-unit-none", &hv);
+    CHECK(hv.zoom == 100 && hv.dx == 0 && hv.dy == 0);
+}
+
 static void test_netif()
 {
     using apd::NetIf;
@@ -256,12 +293,26 @@ static void test_netif()
                     "172.16.222.11    0x1         0x0         00:00:00:00:00:00     *        wlan_bridge\n"
                     "160.48.199.5     0x1         0x2         aa:bb:cc:dd:ee:01     *        vlan80\n"
                     "192.168.1.1      0x1         0x2         aa:bb:cc:dd:ee:02     *        wlan0\n");
+    /* the head unit's sound: ALSA cards, playback devices, sound daemons */
+    if (system(("mkdir -p " + d + "/asound " + d + "/500").c_str())) {}
+    put(d + "/asound/cards", " 0 [mgu            ]: harman - MGU Audio\n                      MGU Audio at 0x0\n");
+    put(d + "/asound/pcm", "00-00: tdm0 : tdm0 : playback 1 : capture 1\n00-01: mic : mic : capture 1\n");
+    put(d + "/500/comm", "AudioManager\n");
+    std::vector<std::string> au = apd::audio_info(d);
+    bool card = false, pcm = false, proc = false;
+    for (const std::string &x : au) {
+        card |= x == "card 0 harman - MGU Audio";
+        pcm |= x == "pcm 00-00 tdm0";
+        proc |= x == "proc AudioManager[500]";
+    }
+    CHECK(card && pcm && proc && au.size() == 3);
     std::vector<std::string> cl = apd::net_clients("wlan_bridge,wlan0", d + "/arp");
     CHECK(cl.size() == 2 && cl[0] == "wlan_bridge 172.16.222.10" && cl[1] == "wlan0 192.168.1.1");
 }
 
 int main()
 {
+    test_view();
     test_netif();
     test_atlas();
     test_video_out();
