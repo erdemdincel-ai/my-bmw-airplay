@@ -61,7 +61,9 @@ function testFrame(base, out, w, h, n) {
     return out;
 }
 
-function create(log, app) {
+function create(log, app, target) {
+    target = target || 'hud';
+    const tag = target === 'hud' ? 'hud' : 'cluster';
     let cr = null, ref = null, timer = null, size = null, base = null, out = null, n = 0;
     let state = 'off', error = '', sent = 0, sentAt = Date.now(), fps = 0;
 
@@ -69,35 +71,35 @@ function create(log, app) {
         if (cr) return;
         cr = new ClusterRender(app || 'mybmw_airplay');
         cr.on('ready', () => {
-            size = parseSize(cr.targets, 'hud');
-            log.info('hud: cluster-render ready, targets ' + cr.targets);
-            if (!size) { state = 'unavailable'; error = 'no head-up display'; drop(); }
+            size = parseSize(cr.targets, target);
+            log.info(tag + ': cluster-render ready, targets ' + cr.targets);
+            if (!size) { state = 'unavailable'; error = target === 'hud' ? 'no head-up display' : 'no such cluster target'; drop(); }
         });
         cr.on('layer', (r, st, reason) => {
             if (r !== ref) return;
             state = st === 'shown' ? 'on' : st;
             error = reason || '';
-            log.info('hud: layer ' + st + (reason ? ' (' + reason + ')' : ''));
+            log.info(tag + ': layer ' + st + (reason ? ' (' + reason + ')' : ''));
         });
-        cr.on('quarantine', (reason) => { if (reason) { state = 'unavailable'; error = reason; log.warn('hud: quarantine ' + reason); } });
+        cr.on('quarantine', (reason) => { if (reason) { state = 'unavailable'; error = reason; log.warn(tag + ': quarantine ' + reason); } });
         cr.on('error', (e) => { error = String(e && e.message || e); });
         cr.connect();
     }
 
     function drop() {
         if (timer) { clearInterval(timer); timer = null; }
-        if (cr && ref !== null) { cr.drop(ref); log.info('hud: layer dropped'); }
+        if (cr && ref !== null) { cr.drop(ref); log.info(tag + ': layer dropped'); }
         ref = null;
         if (state !== 'unavailable') state = 'off';
     }
 
     function start() {
         if (ref !== null || !cr || !cr.ready || !size) return;
-        ref = cr.video({ target: 'hud', klass: 'content', x: 0, y: 0, w: size.w, h: size.h, vw: size.w, vh: size.h });
+        ref = cr.video({ target, klass: 'content', x: 0, y: 0, w: size.w, h: size.h, vw: size.w, vh: size.h });
         base = stillFrame(size.w, size.h);
         out = Buffer.alloc(base.length);
         state = 'starting'; n = 0;
-        log.info('hud: test picture ' + size.w + 'x' + size.h + ' at ' + TEST_FPS + ' fps');
+        log.info(tag + ': test picture ' + size.w + 'x' + size.h + ' at ' + TEST_FPS + ' fps');
         timer = setInterval(() => {
             if (cr.frame(ref, testFrame(base, out, size.w, size.h, ++n), n)) sent++;
             const now = Date.now();

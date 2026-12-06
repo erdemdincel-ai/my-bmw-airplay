@@ -11,8 +11,10 @@
   comma-separated list (the car's hotspot and the Wi-Fi it is a client of).
   The responder joins the group on each address, learns the interface a
   question came in on (`IP_PKTINFO`), answers with that interface's address
-  and sends out of it (`IP_MULTICAST_IF`), announces on each, and ignores
-  questions from interfaces not in the list (the car's internal VLANs).
+  and sends out of it (`IP_MULTICAST_IF`), and announces on each. A question
+  from an interface not in the list is answered too, with that interface's
+  own address (0.1.5: 0.1.2-0.1.4 ignored them, and the iPhone no longer saw
+  the receiver); the group is joined on every IPv4 interface.
 - `lib/mdnsd/mdnsd.c` / `mdnsd.h`, `mdnsd_stats()`: questions received and
   answered per interface since start, for airplayd's diagnostics.
 

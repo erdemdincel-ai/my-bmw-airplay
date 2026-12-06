@@ -189,7 +189,8 @@ int main(int argc, char **argv)
     int64_t next_tick = 0, next_fw = 0, retry_at = 0, next_net = 0;
     apd::NetIf cur;
     apd::Ports cur_ports;
-    std::string last_ifs = "-";
+    std::string last_ifs = "-", net_seen;
+    int64_t net_since = 0;
 
     auto stop_all = [&] {
         selftest.stop();
@@ -340,12 +341,22 @@ int main(int argc, char **argv)
             st.mdns = apd::Receiver::mdns_stats();
             bool restart = rx.tick();
             apd::NetIf n = apd::pick_ifs(ifs, a.iface);
+            /* A change of networks restarts the receiver (mDNS and the firewall
+             * rules follow the new set), but only once it has held a while: an
+             * interface that comes and goes (the CarPlay Wi-Fi Direct group, a
+             * home Wi-Fi at the edge of its range) must not keep the receiver
+             * restarting, which hides it from the iPhone. The first network
+             * gone: 3 s; another one: 15 s, and never while an iPhone is on. */
             bool changed = n.name != cur.name || n.ip != cur.ip;
-            /* a network other than the one the phone streams on came or went
-             * (the car leaves the home Wi-Fi): wait for the stream to end */
             bool same_first = !n.name.empty() && n.addr == cur.addr &&
                               apd::split_list(n.name)[0] == apd::split_list(cur.name)[0];
-            if (changed && !(same_first && rx.mirroring())) {
+            if (!changed || n.name + "|" + n.ip != net_seen) {
+                net_seen = changed ? n.name + "|" + n.ip : "";
+                net_since = now;
+            }
+            int64_t hold = same_first ? 15000 : 3000;
+            bool busy = rx.mirroring() || !rx.device().empty();
+            if (changed && now - net_since >= hold && !(same_first && busy)) {
                 cld::log('I', "network changed (%s %s -> %s %s): restarting", cur.name.c_str(), cur.ip.c_str(),
                          n.name.c_str(), n.ip.c_str());
                 restart = true;

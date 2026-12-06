@@ -203,5 +203,7 @@
  "The picture is on the displays chosen in the settings": "Image sur les écrans choisis dans les réglages",
  "20 %": "20 %",
  "30 %": "30 %",
- "40 %": "40 %"
+ "40 %": "40 %",
+ "Cluster test picture": "Mire de test sur le compteur",
+ "Stop the cluster test picture": "Arrêter la mire du compteur"
 }

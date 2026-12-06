@@ -5,12 +5,14 @@
  * against waze-on-cluster's fake MSDK (fake_msdk.h). */
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -315,6 +317,27 @@ static void test_netif()
         proc |= x == "proc AudioManager[500]";
     }
     CHECK(card && pcm && proc && au.size() == 3);
+    /* the firewall: two rules an interface, at the top, kept while they are */
+    {
+        std::string state = d + "/nft";
+        put(state, "7\tiifname \"vlan80\" accept\n");
+        setenv("FAKE_NFT_STATE", state.c_str(), 1);
+        setenv("APD_NFT", "test/fake_nft.py", 1);
+        apd::Ports ports;
+        std::string r = apd::firewall_ensure("wlan_bridge,wlan0", ports);
+        std::ifstream f(state);
+        std::string all((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        CHECK(r == "added");
+        CHECK(all.find("iifname \"wlan_bridge\" udp dport { 5353, 6000, 6001, 7011 }") != std::string::npos);
+        CHECK(all.find("iifname \"wlan0\" tcp dport { 7000, 7100 }") != std::string::npos);
+        CHECK(apd::firewall_ensure("wlan_bridge,wlan0", ports) == "kept");
+        CHECK(apd::firewall_ensure("wlan_bridge", ports) == "added");
+        apd::firewall_close();
+        std::ifstream g(state);
+        std::string left((std::istreambuf_iterator<char>(g)), std::istreambuf_iterator<char>());
+        CHECK(left == "7\tiifname \"vlan80\" accept\n");
+        unsetenv("APD_NFT");
+    }
     std::vector<std::string> cl = apd::net_clients("wlan_bridge,wlan0", d + "/arp");
     CHECK(cl.size() == 2 && cl[0] == "wlan_bridge 172.16.222.10" && cl[1] == "wlan0 192.168.1.1");
 }

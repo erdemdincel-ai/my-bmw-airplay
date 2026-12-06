@@ -41,7 +41,7 @@ Pas encore d'image sur l'écran central (ni la mire). Pas de son AirPlay.
 - **Étape B, pont vidéo** : « Mire de test sur l'écran central » (l'app écrit une vidéo I420 que
   le renderer dessine) et « Mire de test sur le HUD » (cluster-render). Vérifié avec le vrai
   renderer `mgu-render` en rejeu et avec le service cluster-render sur PC.
-- **Étape C, récepteur** (`native/airplayd`, 0.1.4) : écrit, compilé pour la tête, testé sur PC
+- **Étape C, récepteur** (`native/airplayd`, 0.1.5) : écrit, compilé pour la tête, testé sur PC
   (annonce mDNS, réponse AirPlay, image vers l'écran et le HUD, auto-test). **Expérimental** :
   le décodage GPU, le réseau de la voiture et l'échange FairPlay avec un vrai iPhone ne peuvent
   être vérifiés que dans la voiture.

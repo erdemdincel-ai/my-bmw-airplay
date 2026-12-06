@@ -57,3 +57,15 @@ setTimeout(() => {
         process.exit(0);
     }, 300);
 }, 1000);
+
+// the instrument cluster: the same test picture on cluster-render's "map" target
+calls.length = 0;
+const cl = HudVideo.create(log, null, 'map');
+cl.update(true, 'test');
+cr().ready = true; cr().targets = 'map:1088x480,panel:1920x720,hud:800x480'; cr().emit('ready');
+cl.update(true, 'test');
+assert.ok(calls.indexOf('video map 1088x480') >= 0, 'cluster test picture on map 1088x480: ' + calls.join(', '));
+cl.update(false, 'test');
+assert.ok(calls.indexOf('drop 7') >= 0, 'dropped when not allowed');
+cl.close();
+console.log('hud_video cluster ok');

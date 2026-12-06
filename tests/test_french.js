@@ -23,7 +23,8 @@ const HMI_ONLY = new Set(['Show AirPlay screen', 'Start receiver', 'Stop receive
     'Centre screen: sideways (+ right, - left)', 'HUD: size', 'HUD: height (+ up, - down)', 'HUD: sideways (+ right, - left)',
     'Cluster: size', 'Cluster: height (+ up, - down)', 'Cluster: sideways (+ right, - left)', 'Picture shown', 'Sound',
     'Settings and tests', 'Where the picture shows (2 at most)', 'Centre screen', 'Head-up display', 'Instrument cluster',
-    'Centre screen + HUD', 'Centre screen + cluster', 'HUD + cluster', 'HUD: brightness']);
+    'Centre screen + HUD', 'Centre screen + cluster', 'HUD + cluster', 'HUD: brightness',
+    'Cluster test picture', 'Stop the cluster test picture']);
 
 // the letters of every family and size of the atlases the French package draws with
 const letters = {};

@@ -324,25 +324,27 @@ std::string firewall_ensure(const std::string &ifname, const Ports &p)
     std::vector<std::string> mine, all;
     std::string err;
     if (!tagged(&mine, &all, &err)) return err.empty() ? "absent" : "error: " + err;
-    /* ours are kept while they are the first rules, for this interface and these ports */
-    if (mine.size() == 2 && all.size() >= 2 && ifname == last_if && p.text() == last_ports &&
-        all[0].find(kComment) != std::string::npos && all[1].find(kComment) != std::string::npos)
-        return "kept";
+    /* ours are kept while they are the first rules, for these interfaces and these ports */
+    size_t want = 2 * names.size();
+    bool first = mine.size() == want && all.size() >= want;
+    for (size_t i = 0; first && i < want; i++) first = all[i].find(kComment) != std::string::npos;
+    if (first && ifname == last_if && p.text() == last_ports) return "kept";
     std::string out;
     for (const std::string &h : mine) run_nft({"delete", "rule", "ip", "filter", "input", "handle", h}, &out);
     char tcp[64], udp[64];
     snprintf(tcp, sizeof tcp, "{ %u, %u }", p.tcp_main, p.tcp_mirror);
     snprintf(udp, sizeof udp, "{ 5353, %u, %u, %u }", p.udp[0], p.udp[1], p.udp[2]);
-    std::string q;
-    for (const std::string &n : names) q += (q.empty() ? "\"" : ", \"") + n + "\"";
-    if (names.size() > 1) q = "{ " + q + " }";
     std::string c = std::string("\"") + kComment + "\"";
-    if (run_nft({"insert", "rule", "ip", "filter", "input", "iifname", q, "udp", "dport", udp, "accept", "comment", c},
-                &out) != 0)
-        return "error: " + out.substr(0, 200);
-    if (run_nft({"insert", "rule", "ip", "filter", "input", "iifname", q, "tcp", "dport", tcp, "accept", "comment", c},
-                &out) != 0)
-        return "error: " + out.substr(0, 200);
+    /* two rules an interface (no set of names: an older nft on the unit may not take one) */
+    for (const std::string &n : names) {
+        std::string q = "\"" + n + "\"";
+        if (run_nft({"insert", "rule", "ip", "filter", "input", "iifname", q, "udp", "dport", udp, "accept", "comment", c},
+                    &out) != 0)
+            return "error: " + out.substr(0, 200);
+        if (run_nft({"insert", "rule", "ip", "filter", "input", "iifname", q, "tcp", "dport", tcp, "accept", "comment", c},
+                    &out) != 0)
+            return "error: " + out.substr(0, 200);
+    }
     last_if = ifname;
     last_ports = p.text();
     return "added";

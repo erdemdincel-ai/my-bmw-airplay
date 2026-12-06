@@ -96,5 +96,22 @@ try:
 finally:
     p.terminate()
     p.wait(5)
+
+# advertised on the first only: a question from the other network (the iPhone on an
+# interface airplayd did not name) is still answered, with that network's address
+p = subprocess.Popen([BIN, '--run-dir', RUN, '--video', '/dev/shm/mgu-video-apd-multi', '--iface', ifs[0],
+                      '--no-firewall', '--no-decode', '--group', 'root', '--start'])
+try:
+    end = time.time() + 10
+    while time.time() < end and status().get('state') != 'waiting':
+        time.sleep(0.1)
+    ips = [addr_of(n) for n in ifs]
+    got = a_records(ask(ips[1]))
+    check(got == {ips[1]}, 'a question on %s, not advertised there, still answered with %s (got %s)' % (ifs[1], ips[1], sorted(got)))
+    got = a_records(ask(ips[0]))
+    check(got == {ips[0]}, 'and on %s with %s (got %s)' % (ifs[0], ips[0], sorted(got)))
+finally:
+    p.terminate()
+    p.wait(5)
 print('e2e_multi: ' + ('ok' if not fails else '%d failure(s)' % fails))
 sys.exit(1 if fails else 0)

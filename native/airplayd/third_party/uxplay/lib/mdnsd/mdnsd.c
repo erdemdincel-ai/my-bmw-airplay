@@ -612,38 +612,65 @@ static void mdns_load_ipv4_list(mdnsd_t *mdnsd)
     mdnsd->ipv4_addr = mdnsd->ipv4_count ? mdnsd->ipv4_list[0] : 0;
 }
 
-/* mybmw-airplay patch: build answers for, and send multicast out of,
- * interface i of ipv4_list. */
-static void mdns_select_if4(mdnsd_t *mdnsd, int i)
+/* mybmw-airplay patch: build answers with, and send multicast out of, the
+ * interface of address addr (0: the first of the list). */
+static void mdns_use_addr4(mdnsd_t *mdnsd, uint32_t addr)
 {
     struct in_addr iface;
-    if (i < 0 || i >= mdnsd->ipv4_count) {
+    if (!addr) {
+        addr = mdnsd->ipv4_count ? mdnsd->ipv4_list[0] : mdnsd->ipv4_addr;
+    }
+    if (!addr) {
         return;
     }
-    mdnsd->ipv4_addr = mdnsd->ipv4_list[i];
-    if (mdnsd->sock_fd4 != -1 && mdnsd->ipv4_count > 1) {
-        iface.s_addr = mdnsd->ipv4_list[i];
+    mdnsd->ipv4_addr = addr;
+    if (mdnsd->sock_fd4 != -1) {
+        iface.s_addr = addr;
         setsockopt(mdnsd->sock_fd4, IPPROTO_IP, IP_MULTICAST_IF,
                    (const char *) &iface, sizeof(iface));
     }
 }
 
-/* mybmw-airplay patch: index in ipv4_list of the interface a packet came in
- * on; -1 to ignore it (another interface of the car, e.g. its internal VLANs). */
-static int mdns_if4_of_arrival(const mdnsd_t *mdnsd, unsigned int ifindex)
+static void mdns_select_if4(mdnsd_t *mdnsd, int i)
 {
-    int i;
-    for (i = 0; i < mdnsd->ipv4_count; i++) {
+    if (i >= 0 && i < mdnsd->ipv4_count) {
+        mdns_use_addr4(mdnsd, mdnsd->ipv4_list[i]);
+    }
+}
+
+/* mybmw-airplay patch: the address to answer a question with: that of the
+ * interface it came in on. One of the list, or any other interface of the
+ * head unit that has an IPv4 address (the iPhone may reach the car through
+ * an interface airplayd did not name, e.g. the CarPlay Wi-Fi Direct group:
+ * never ignore a question, as UxPlay does not); 0 when unknown (the first of
+ * the list). */
+static uint32_t mdns_addr_of_arrival(const mdnsd_t *mdnsd, unsigned int ifindex)
+{
+    for (int i = 0; i < mdnsd->ipv4_count; i++) {
         if (ifindex && mdnsd->ipv4_ifidx[i] == ifindex) {
-            return i;
+            return mdnsd->ipv4_list[i];
         }
     }
-    for (i = 0; i < mdnsd->ipv4_count; i++) {
-        if (!mdnsd->ipv4_ifidx[i]) {
-            return i;   /* index unknown: answer as before */
+#ifndef _WIN32
+    if (ifindex) {
+        struct ifaddrs *ifaddr, *ifa;
+        char name[IF_NAMESIZE];
+        uint32_t found = 0;
+        if (if_indextoname(ifindex, name) && getifaddrs(&ifaddr) == 0) {
+            for (ifa = ifaddr; ifa; ifa = ifa->ifa_next) {
+                if (ifa->ifa_addr && ifa->ifa_addr->sa_family == AF_INET && !strcmp(ifa->ifa_name, name)) {
+                    found = ((struct sockaddr_in *) ifa->ifa_addr)->sin_addr.s_addr;
+                    break;
+                }
+            }
+            freeifaddrs(ifaddr);
+        }
+        if (found && found != htonl(INADDR_LOOPBACK)) {
+            return found;
         }
     }
-    return mdnsd->ipv4_count ? -1 : 0;
+#endif
+    return 0;
 }
 
 /* mybmw-airplay patch: join the group on the other interfaces of the list
@@ -665,6 +692,28 @@ static void mdns_join_more4(mdnsd_t *mdnsd)
         setsockopt(mdnsd->sock_fd4, IPPROTO_IP, IP_ADD_MEMBERSHIP,
                    (const char *) &mreq, sizeof(mreq));
     }
+#ifndef _WIN32
+    /* and on every other interface with IPv4 (questions are answered on any:
+     * mdns_addr_of_arrival); an interface already joined just says so */
+    {
+        struct ifaddrs *ifaddr, *ifa;
+        if (getifaddrs(&ifaddr) == 0) {
+            for (ifa = ifaddr; ifa; ifa = ifa->ifa_next) {
+                struct ip_mreq mreq;
+                if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET || (ifa->ifa_flags & IFF_LOOPBACK) ||
+                    !(ifa->ifa_flags & IFF_MULTICAST)) {
+                    continue;
+                }
+                memset(&mreq, 0, sizeof(mreq));
+                inet_pton(AF_INET, MDNS_ADDR4, &mreq.imr_multiaddr);
+                mreq.imr_interface = ((struct sockaddr_in *) ifa->ifa_addr)->sin_addr;
+                setsockopt(mdnsd->sock_fd4, IPPROTO_IP, IP_ADD_MEMBERSHIP,
+                           (const char *) &mreq, sizeof(mreq));
+            }
+            freeifaddrs(ifaddr);
+        }
+    }
+#endif
 }
 
 static int mdns_open_socket4(uint32_t iface_addr)
@@ -1052,7 +1101,7 @@ static int mdns_question_matches_service(const mdnsd_t *mdnsd, const char *name,
 
 static int mdns_handle_query(mdnsd_t *mdnsd, const unsigned char *bytes,
                              size_t length, mdns_family_t family,
-                             const void *from, int from_port, int if4)
+                             const void *from, int from_port, uint32_t addr4)
 {
     int answered = 0;
     uint16_t flags;
@@ -1098,7 +1147,7 @@ static int mdns_handle_query(mdnsd_t *mdnsd, const unsigned char *bytes,
     if (include_airplay || include_raop || include_host) {
         answered = 1;
         if (family == MDNS_FAMILY_IPV4) {
-            mdns_select_if4(mdnsd, if4);
+            mdns_use_addr4(mdnsd, addr4);
         }
         mdns_send_response_locked(mdnsd, include_airplay, include_raop,
                                   include_host, MDNSD_TTL_SERVICE, family,
@@ -1187,20 +1236,18 @@ static THREAD_RETVAL mdns_thread(void *arg)
             }
 #endif
             if (received > 0) {
-                int if4;
+                uint32_t addr4;
                 MUTEX_LOCK(mdnsd->mutex);
-                if4 = mdns_if4_of_arrival(mdnsd, ifindex);
+                addr4 = mdns_addr_of_arrival(mdnsd, ifindex);
                 MUTEX_UNLOCK(mdnsd->mutex);
                 /* only questions count (our own answers loop back) */
                 int question = received >= 12 && !(buffer[2] & 0x80);
                 if (question) {
-                    mdns_count(ifindex, if4 < 0, 0);
+                    mdns_count(ifindex, 0, 0);
                 }
-                if (if4 >= 0) {
-                    if (mdns_handle_query(mdnsd, buffer, (size_t) received,
-                                          MDNS_FAMILY_IPV4, &from, from.sin_port, if4) && question) {
-                        mdns_count(ifindex, 0, 1);
-                    }
+                if (mdns_handle_query(mdnsd, buffer, (size_t) received,
+                                      MDNS_FAMILY_IPV4, &from, from.sin_port, addr4) && question) {
+                    mdns_count(ifindex, 0, 1);
                 }
             }
         }
@@ -1212,7 +1259,7 @@ static THREAD_RETVAL mdns_thread(void *arg)
                                           (struct sockaddr *) &from, &from_len);
             if (received > 0) {
                 mdns_handle_query(mdnsd, buffer, (size_t) received,
-                                  MDNS_FAMILY_IPV6, &from, from.sin6_port, -1);
+                                  MDNS_FAMILY_IPV6, &from, from.sin6_port, 0);
             }
         }
     }

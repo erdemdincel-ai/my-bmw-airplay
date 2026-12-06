@@ -75,17 +75,26 @@ mgu.run({
         }
 
         // the instrument cluster: the same gate as the HUD (parked, in P)
+        // its test picture comes from the app (hud_video.js on the "map" target), whatever displays are chosen
+        const clv = HudVideo.create(log, null, 'map');
+        let clusterTest = false;
         let clusterOn = null;
         function clusterTick() {
-            const want = on_('cluster');
+            const want = on_('cluster') || clusterTest;
             const on = want && gate.hudAllowed();
             if (on !== clusterOn) { log.info('cluster ' + (on ? 'allowed' : 'off') + (want && !on ? ' (' + gate.why() + ')' : '')); clusterOn = on; }
-            Status.cluster(on, log, view('cluster'));
+            Status.cluster(on && !clusterTest, log, view('cluster'));
+            clv.update(on, clusterTest ? 'test' : null);
         }
         function clusterLine() {
-            if (!on_('cluster')) return '';
+            if (!on_('cluster') && !clusterTest) return '';
             const c = st.cluster || {};
             if (!clusterOn) return t('Cluster') + ' : ' + t('held off') + ' (' + t(gate.why()) + ')';
+            if (clusterTest) {
+                const h = clv.info();
+                if (h.state === 'on') return t('Cluster') + ' : ' + t('test picture') + ' ' + h.size + ', ' + h.fps + ' ' + t('frames/s');
+                return t('Cluster') + ' : ' + t(h.state) + (h.error ? ' (' + t(h.error) + ')' : '');
+            }
             if (c.state === 'unavailable') return t('Cluster') + ' : ' + t('unavailable') + (c.error ? ' (' + t(c.error) + ')' : '');
             if (c.state === 'on') return t('Cluster') + ' : ' + t('iPhone picture') + ' ' + c.size + ', ' + c.fps + ' ' + t('frames/s');
             return t('Cluster') + ' : ' + t('ready');
@@ -93,10 +102,9 @@ mgu.run({
 
         let hudOn = null;
         function hudTick() {
-            const want = on_('hud');
+            const want = on_('hud') || hudTest;
             const on = want && gate.hudAllowed();
             if (on !== hudOn) { log.info('hud ' + (on ? 'allowed' : 'off') + (want && !on ? ' (' + gate.why() + ')' : '')); hudOn = on; }
-            if (!want) hudTest = false;
             Status.hud(on && !hudTest, log, view('hud'));    // the receiver's picture (stage C)
             hud.update(on, hudTest ? 'test' : null);         // the test picture, from the app
         }
@@ -105,7 +113,7 @@ mgu.run({
         setInterval(() => { hudTick(); clusterTick(); }, Status.HUD_EVERY_MS);
 
         function hudLine() {
-            if (!on_('hud')) return '';
+            if (!on_('hud') && !hudTest) return '';
             const h = hud.info();
             if (!hudOn) return t('HUD') + ' : ' + t('held off') + ' (' + t(gate.why()) + ')';
             if (hudTest) {
@@ -143,6 +151,7 @@ mgu.run({
             ui.text('BTN_SELFTEST', t(st.selftest ? 'Stop the self-test' : 'Receiver self-test (no iPhone)'));
             ui.text('BTN_TOGGLE', t(running() ? 'Stop receiver' : 'Start receiver'));
             ui.text('BTN_HUD_TEST', t(hudTest ? 'Stop the HUD test picture' : 'HUD test picture'));
+            ui.text('BTN_CLUSTER_TEST', t(clusterTest ? 'Stop the cluster test picture' : 'Cluster test picture'));
             ui.text('BTN_CENTER_TEST', t(centerTest ? 'Stop the centre screen test picture' : 'Centre screen test picture'));
         }
         menu();
@@ -180,10 +189,15 @@ mgu.run({
             menu();
         });
         ui.onClick('BTN_HUD_TEST', () => {
-            if (!on_('hud')) { log.info('hud test: the HUD setting is off'); hudTest = false; }
-            else hudTest = !hudTest;
+            hudTest = !hudTest;
             log.info('hud test ' + (hudTest ? 'on' : 'off'));
             hudTick();
+            menu();
+        });
+        ui.onClick('BTN_CLUSTER_TEST', () => {
+            clusterTest = !clusterTest;
+            log.info('cluster test ' + (clusterTest ? 'on' : 'off'));
+            clusterTick();
             menu();
         });
         if (settings.get('autoStart') !== false && st.state === 'stopped') Status.request('start', log);
